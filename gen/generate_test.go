@@ -46,6 +46,28 @@ func NewService(repo *dep.Repo) (*Service, func(), error) {
 }
 `
 
+const fixtureOverridableApp = `package app
+
+import "example.com/fixture/dep"
+
+// LastRepo records the repository the last Service received.
+var LastRepo *dep.Repo
+
+// Service uses the repository.
+type Service struct {
+	Repo *dep.Repo
+}
+
+// NewRepo builds the repository.
+func NewRepo() *dep.Repo { return &dep.Repo{} }
+
+// NewService builds the service and records the repository it used.
+func NewService(repo *dep.Repo) *Service {
+	LastRepo = repo
+	return &Service{Repo: repo}
+}
+`
+
 func graph() []container.Descriptor {
 	return []container.Descriptor{
 		{
@@ -181,5 +203,67 @@ func TestGenerateRefusesScopedLifetime(t *testing.T) {
 
 	if _, err := Generate(req); !errors.Is(err, ErrUnsupportedLifetime) {
 		t.Fatalf("Generate with a scoped binding: got %v, want ErrUnsupportedLifetime", err)
+	}
+}
+
+const overridableMain = `package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+
+	"example.com/fixture/app"
+	"example.com/fixture/dep"
+	"github.com/concertalis/container"
+)
+
+func main() {
+	instance := app.NewApp()
+	replaced := &dep.Repo{}
+	if err := container.Replace[*dep.Repo](instance.Runtime(), replaced); err != nil {
+		fmt.Fprintln(os.Stderr, "replace:", err)
+		os.Exit(1)
+	}
+	if err := instance.Start(context.Background()); err != nil {
+		fmt.Fprintln(os.Stderr, "start:", err)
+		os.Exit(1)
+	}
+	if app.LastRepo != replaced {
+		fmt.Fprintln(os.Stderr, "the constructor did not receive the replacement")
+		os.Exit(1)
+	}
+	fmt.Println("override honoured")
+
+	if err := container.Replace[*dep.Repo](instance.Runtime(), &dep.Repo{}); !errors.Is(err, container.ErrAlreadyBooted) {
+		fmt.Fprintln(os.Stderr, "late replace:", err)
+		os.Exit(1)
+	}
+	fmt.Println("late replace refused")
+}
+`
+
+func TestGeneratedContainerHonoursReplace(t *testing.T) {
+	t.Parallel()
+
+	dir := fixture(t, fixtureOverridableApp)
+	result, err := Generate(request(dir))
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	write(t, dir, "app/container_gen.go", string(result.Source))
+	write(t, dir, "cmd/main.go", overridableMain)
+
+	cmd := exec.Command("go", "run", "./cmd")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod")
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("running the generated container: %v\n%s\n%s", err, output, result.Source)
+	}
+	const want = "override honoured\nlate replace refused\n"
+	if got := string(output); got != want {
+		t.Fatalf("generated container printed %q, want %q", got, want)
 	}
 }

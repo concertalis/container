@@ -3,6 +3,7 @@ package container
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -30,6 +31,35 @@ func NewRuntime() *Runtime {
 		overrides: make(map[Key]any),
 		used:      make(map[Key]bool),
 	}
+}
+
+// Replace registers value as the override for the binding T names. The key comes
+// from T, not from value, so an interface binding is replaced by any
+// implementation and the fake need not be the declared type.
+//
+// It must be called before Start: once the runtime is sealed, Replace returns
+// ErrAlreadyBooted instead of changing a graph that is already being built.
+func Replace[T any](rt *Runtime, value T) error {
+	if rt == nil {
+		return errors.New("container: replace: want a runtime")
+	}
+	key := Key{Type: reflect.TypeFor[T]().String()}
+	return rt.replace(key, value)
+}
+
+// replace stores the value under key unless the runtime has already booted.
+func (r *Runtime) replace(key Key, value any) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.booted {
+		return ErrAlreadyBooted
+	}
+	if r.overrides == nil {
+		r.overrides = make(map[Key]any)
+		r.used = make(map[Key]bool)
+	}
+	r.overrides[key] = value
+	return nil
 }
 
 // Override returns the value registered for key and records that a provider
