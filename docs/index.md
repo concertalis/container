@@ -6,9 +6,10 @@ missing bindings, cycles and scope leaks before anything is constructed. It is f
 applications that want constructors to ask for their dependencies and a graph
 they can validate in a unit test, instead of a package-level service locator.
 
-> **Status: v0.1.0, contract only.** The v0.1.0 surface is fixed by the
-> [public contract ADR](adr/0001-public-contract.md) and compiled in
-> `internal/probe`; no implementation ships with the release yet.
+> **Status: v0.1.0, descriptors and validation.** The public package implements
+> the surface fixed by the [public contract ADR](adr/0001-public-contract.md):
+> keys, lifetimes, descriptors and the validation pass. Instantiation, scopes and
+> the generator are later milestones.
 
 ## What the container does
 
@@ -46,9 +47,9 @@ dependencies as arguments; nothing reaches into a package-level registry.
 github.com/concertalis/container
 ```
 
-Ecosystem dependency: `contracts`. The probe in `internal/probe` keeps its own
-copy of the shapes it imports from `contracts` until that module is published,
-so the module has no `require` line and no local `replace` yet.
+Ecosystem dependency: `contracts`, deferred by ADR 0001. v0.1.0 keeps no
+`require` line; the release that needs a shared sentinel or diagnostic type adds
+the import and drops the local shape.
 
 ## Development
 
