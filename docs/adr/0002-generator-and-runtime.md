@@ -101,11 +101,12 @@ var ErrAlreadyBooted = errors.New("container: runtime already booted")
 func Replace[T any](rt *Runtime, value T) error
 func (rt *Runtime) Override(key Key) (any, bool)
 func (rt *Runtime) Seal() error
+func (rt *Runtime) Unused() error
 ```
 
 `Replace` derives the key from the type parameter, not from the value: `reflect.TypeOf((*T)(nil)).Elem()` canonicalised the same way as `Key.Type`. A test that replaces the `app.UserRepository` interface therefore calls `Replace[app.UserRepository](rt, fake)`, and the binding a descriptor declares is the key that changes.
 
-`Seal` is the boot boundary. The generated `Start` calls it before running constructors; after it, `Replace` returns `ErrAlreadyBooted`. `Seal` also reports an override whose key no generated provider ever read, which turns a mistyped key into a failed test rather than a silent omission.
+`Seal` is the boot boundary. The generated `Start` calls it before running constructors; after it, `Replace` returns `ErrAlreadyBooted`. Once construction finishes, `Start` calls `Unused`, which reports an override whose key no generated provider read, so a mistyped key fails the test instead of being ignored.
 
 The runtime is created per generated container and returned by `Runtime()`. There is still no package state: two tests that build their own container cannot see each other's overrides.
 
@@ -126,6 +127,7 @@ func NewRuntime() *Runtime
 func Replace[T any](rt *Runtime, value T) error
 func (rt *Runtime) Override(key Key) (any, bool)
 func (rt *Runtime) Seal() error
+func (rt *Runtime) Unused() error
 
 // Unchanged from ADR 0001:
 //   Key, Lifetime, ParseLifetime, Descriptor, Validate,
