@@ -7,8 +7,8 @@ Dependency injection descriptors, graph compiler and generated plain-Go runtime.
 > **Status: v0.1.0, contract only.** v0.1.0 publishes the public contract in
 > [ADR 0001](docs/adr/0001-public-contract.md); no implementation ships yet, so
 > the importable package carries only its package documentation. The proposed
-> surface comes from the
-> [ecosystem specification](https://github.com/concertalis/documentation/blob/master/spec/concertalis-ecosystem-spec.md) (§3 Container).
+> surface comes from the Concertalis ecosystem specification (§3 Container),
+> which is maintained privately.
 
 ## Module
 
