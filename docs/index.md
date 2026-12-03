@@ -8,8 +8,9 @@ they can validate in a unit test, instead of a package-level service locator.
 
 > **Status: v0.1.0, descriptors and validation.** The public package implements
 > the surface fixed by the [public contract ADR](adr/0001-public-contract.md):
-> keys, lifetimes, descriptors and the validation pass. Instantiation, scopes and
-> the generator are later milestones.
+> keys, lifetimes, descriptors and the validation pass. [ADR 0002](adr/0002-generator-and-runtime.md)
+> fixes the v0.2.0 generator and runtime surface; request scopes, decorators and the
+> intelligence descriptors stay later milestones.
 
 ## What the container does
 
