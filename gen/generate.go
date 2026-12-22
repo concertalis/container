@@ -4,8 +4,8 @@
 // generator loads the package into go/packages, resolves each constructor's
 // signature through go/types, and emits plain Go that calls those constructors
 // directly. Nothing is evaluated: the generated file is the only output, and it
-// carries a fingerprint so a stale copy fails the build instead of compiling
-// against an old signature.
+// carries a fingerprint of its inputs. The compiler does not read that
+// fingerprint: call Check from a test or a CI step to fail on a stale copy.
 package gen
 
 import (

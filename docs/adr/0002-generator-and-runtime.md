@@ -168,3 +168,10 @@ $ go vet ./...
 $ go test -race ./...
 $ xdrun ci
 ```
+
+## Amendments
+
+### 2026-12-22: descriptor export and staleness
+
+- The non-goal "The intelligence descriptor file" no longer applies to v0.2.0. [ADR 0003](0003-descriptor-export.md) supersedes it, and `container/descriptor` ships in v0.2.0.
+- A stale generated file fails a build only when that build runs `gen.Check`. The compiler does not read the fingerprint, so a stale file whose constructor calls still type-check compiles.
