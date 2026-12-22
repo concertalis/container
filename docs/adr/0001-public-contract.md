@@ -73,9 +73,12 @@ container.Key{Type: "repo.User", Qualifier: "readonly"}
 
 Both parts are non-empty strings. The qualifier follows the identifier rule from
 `contracts` ADR 0001; the type name may carry a package path and a pointer star
-because it names a Go type, not an identifier. The qualifier exists so two
-providers of the same type stay distinguishable, which is what the
-specification's "qualifiers" mean.
+because it names a Go type, not an identifier. It may not contain `#`, because
+`Key.String` writes `#` between the type and the qualifier and ADR 0003 §4 reads
+it back as the separator: a type carrying one would make two different keys render
+the same string. A Go type can never contain `#`, so the check rejects nothing
+that could exist. The qualifier exists so two providers of the same type stay
+distinguishable, which is what the specification's "qualifiers" mean.
 
 ### 3. Lifetimes
 

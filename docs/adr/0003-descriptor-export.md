@@ -4,7 +4,7 @@
 - **Date:** 2026-12-03
 - **Deciders:** Phillarmonic Software
 - **Scope:** the v0.2.0 `container/descriptor` package
-- **Sources:** ecosystem specification §12.1; container ADRs 0001 and 0002; intelligence ADR 0001; contracts ADR 0001
+- **Sources:** ecosystem specification §12.1; container ADRs 0001 and 0002; intelligence ADR 0001; contracts ADR 0001; the descriptor packages in `http`, `openapi` and `validator`
 
 ## Context
 
@@ -68,9 +68,9 @@ the descriptor says the generator proved assignability, and container itself did
 not observe the implementation relationship. An edge nobody observed is left
 out, which is §12.1's rule applied literally.
 
-### 4. IDs are kind-prefixed, not `contracts.QualifiedID`
+### 4. IDs are kind-prefixed strings, not `contracts.QualifiedID`
 
-A node ID is `<kind>:<subject>`:
+A node ID is `<kind-prefix>:<subject>`:
 
 ```text
 service:*app.UserService
@@ -78,16 +78,73 @@ binding:*app.UserService#read
 constructor:example.com/app.NewUserService
 ```
 
-The root identifier cannot be reused here. `contracts.QualifiedID` restricts both
-parts to `[a-z0-9]([a-z0-9._-]*[a-z0-9])?`; a container key is a Go type name
-with uppercase letters, a leading `*` and an optional `#qualifier`. Lowercasing
-would collide `app.User` with `app.user`, and the graph could no longer tell two
-bindings apart. Intelligence's own example ID is `svc:app.UserService`, which is
-also a kind-prefixed string rather than a `QualifiedID`, so the export follows the
-graph it is written for.
+The grammar is small, and every production in it is reversible:
+
+```text
+node-id             = kind-prefix ":" subject
+kind-prefix         = node kind literal, lowercased, spaces replaced by "-"
+subject             = key-subject | constructor-subject
+key-subject         = type-name [ "#" qualifier ]
+type-name           = the Go type as a consumer writes it, verbatim
+qualifier           = [a-z0-9]([a-z0-9._-]*[a-z0-9])?
+constructor-subject = import-path "." provider
+import-path         = the Go import path, verbatim
+provider            = a Go identifier
+```
+
+Four rules are what make it readable back:
+
+1. **Split at the first `:`.** The prefix is the kind, the remainder is the
+   subject. A subject may itself contain `:` — a route pattern such as `/users/:id`
+   does — because nothing after the first colon is re-parsed as structure.
+2. **Split a key subject at the first `#`.** A type name containing `#` is
+   refused, so `#` occurs at most once. A Go type can never contain `#`, so the
+   rule rejects nothing that could exist. `Key.Validate` gains that check; ADR
+   0001 §2 records it.
+3. **Split a constructor subject at the last `.`.** An import path may contain
+   dots and a Go identifier may not, so the split is unique.
+4. **Nothing is lowercased, escaped or re-spelled.** The subject is the key or the
+   import path the generator already had, character for character.
+
+The prefix is *derived* from the intelligence kind literal rather than kept in an
+alias table, because the vocabulary has twenty-six kinds and a table drifts.
+`NodeService` is `"service"`, so `service:` and not `svc:`. Some literals are not
+lowercase (`DTO`) and some are not one word (`config key`, `translation key`,
+`external resource`), which is why the derivation takes both steps: `dto:`,
+`config-key:`, `translation-key:`, `external-resource:`.
+
+`contracts.QualifiedID` cannot carry this subject, and the reason is loss rather
+than inconvenience.
+
+- Both parts are restricted to `[a-z0-9]([a-z0-9._-]*[a-z0-9])?` and 128 bytes. A
+  key type is `*postgres.Repository`: uppercase, a leading `*`, and possibly a
+  `#qualifier`. Lowercasing merges `app.User` with `app.user`; dropping `*` merges
+  a pointer with its value. Neither character survives the trip back.
+- The collision is not hypothetical. `http/descriptor.FromRoutes` mints node IDs
+  as `QualifiedID{Namespace: "http", Name: "route." + strings.ToLower(name)}`, so
+  two registered routes whose names differ only in case are rejected as a
+  *duplicate ID*. `openapi/descriptor` builds the same shape the same way. The
+  graph had no duplicate; the encoding manufactured one. Container would inherit
+  that defect for every key, because every Go type name is mixed case.
+- `QualifiedID` already has a job. It names a capability, a manifest entry and a
+  component descriptor: values an author writes, lowercase by rule. A graph node
+  ID is derived from source the analyser must not restyle. One type serving both
+  makes it satisfy two opposite requirements.
 
 `contracts` still supplies the values that fit: `SchemaVersion`, `SourceSpan` and
 `Revision`.
+
+**Reconciliation.** Two gaps existed, and this change closes both:
+
+- Intelligence ADR 0001 now states the grammar and its illustration uses the
+  derived prefixes (`service:`, `package:`). The probe fixtures and the glossary
+  follow, so nothing in the vocabulary record spells `svc:` or `pkg:` any more.
+- The three existing descriptor packages converge from v0.2.0. `http/descriptor`
+  and `openapi/descriptor` mint `route:` and `dto:` IDs, `validator/descriptor`
+  mints `validator:`, and each `Validate` now requires the prefix to name its own
+  kind. They were tagged v0.1.1, so this is a minor bump under their own rule that
+  a signature change is a minor version. No stored graph breaks, because the
+  intelligence extractor that would write one is not written yet.
 
 ### 5. A declaration carries its source
 
@@ -169,12 +226,17 @@ The snippet is one node and one edge; the golden file under
 `descriptor/testdata` holds the whole two-binding graph. The rules that make it
 stable:
 
-1. Nodes are sorted by ID, edges by `from`, then `kind`, then `to`.
+1. Nodes are sorted by ID, edges by `from`, then `kind`, then `to`. The order is
+   byte order, so it is case-sensitive: `*app.User` sorts before `*app.user`, the
+   same way a Go map key would.
 2. Duplicate declarations of one constructor in one package yield one node.
 3. `Export` is pure: the same request returns the same graph, and marshalling it
    twice returns identical bytes.
 4. `contracts.SchemaVersion{Major: 1}` writes as the number `1`, which is the
    form §12.3 uses.
+
+A duplicate ID is therefore an error, and it is a real one: two IDs are equal only
+when the two keys are equal, because nothing was downcased on the way in.
 
 Every node carries `schema_version`, its qualified ID and its source span. The
 graph carries the same version, so a reader can reject a document before walking
@@ -318,6 +380,19 @@ does not break this package's build. The golden JSON and the cross-check in the
 descriptor task are what make the copy visible. The kind values are also
 validated by intelligence itself when it reads the document, so a mismatch fails
 where it matters.
+
+The id grammar is the part a test can hold still, and it is the part a later edit
+would quietly break. The descriptor task ships four cases beside the golden file:
+
+- `Key{Type: "a", Qualifier: "read"}` and a key whose type is `a#read` must not
+  both be constructible: the first is `binding:a#read`, the second is refused by
+  `Key.Validate`.
+- `*app.User` and `*app.user` must produce two nodes, not a duplicate ID.
+- `constructor:gopkg.in/yaml.v3.NewDecoder` must split into package
+  `gopkg.in/yaml.v3` and provider `NewDecoder`, at the last dot.
+- Every emitted ID must split back into its kind prefix and its subject and
+  rebuild the key it came from, because an encoding that cannot be read back is
+  not an ID, it is a label.
 
 ## Validation
 

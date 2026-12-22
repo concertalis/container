@@ -36,6 +36,7 @@ func TestKey(t *testing.T) {
 	}{
 		{"empty type", Key{}},
 		{"whitespace type", Key{Type: "repo User"}},
+		{"hash in type", Key{Type: "repo.User#read"}},
 		{"uppercase qualifier", Key{Type: "repo.User", Qualifier: "ReadOnly"}},
 		{"leading separator", Key{Type: "repo.User", Qualifier: "-ro"}},
 	} {

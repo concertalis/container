@@ -24,13 +24,18 @@ func (k Key) String() string {
 }
 
 // Validate requires a type name and, when present, an identifier-shaped
-// qualifier.
+// qualifier. A type name may not contain '#': String writes that byte between
+// the type and the qualifier, and a graph node ID reads it back as the
+// separator, so a type carrying one would collide with a qualified key.
 func (k Key) Validate() error {
 	if strings.TrimSpace(k.Type) == "" {
 		return errors.New("container: key.type: want a type name")
 	}
 	if strings.ContainsAny(k.Type, " \t\n") {
 		return errors.New("container: key.type: want no whitespace")
+	}
+	if strings.Contains(k.Type, "#") {
+		return errors.New("container: key.type: want no '#': it separates the qualifier")
 	}
 	if k.Qualifier == "" {
 		return nil
