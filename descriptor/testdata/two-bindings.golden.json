@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "revision": "9f2c1a",
+  "nodes": [
+    {
+      "id": "binding:*app.UserService",
+      "kind": "binding",
+      "name": "*app.UserService",
+      "schema_version": 1,
+      "source_span": {
+        "file": "internal/app/container.go",
+        "start_line": 13,
+        "start_column": 1,
+        "end_line": 13,
+        "end_column": 61
+      },
+      "module_version": "v0.3.0",
+      "revision": "9f2c1a"
+    },
+    {
+      "id": "binding:*postgres.Repository",
+      "kind": "binding",
+      "name": "*postgres.Repository",
+      "schema_version": 1,
+      "source_span": {
+        "file": "internal/app/container.go",
+        "start_line": 12,
+        "start_column": 1,
+        "end_line": 12,
+        "end_column": 48
+      },
+      "module_version": "v0.3.0",
+      "revision": "9f2c1a"
+    },
+    {
+      "id": "constructor:example.com/app.NewUserService",
+      "kind": "constructor",
+      "name": "NewUserService",
+      "schema_version": 1,
+      "source_span": {
+        "file": "internal/app/container.go",
+        "start_line": 13,
+        "start_column": 1,
+        "end_line": 13,
+        "end_column": 61
+      },
+      "module_version": "v0.3.0",
+      "revision": "9f2c1a"
+    },
+    {
+      "id": "constructor:example.com/app/postgres.NewPostgresRepository",
+      "kind": "constructor",
+      "name": "NewPostgresRepository",
+      "schema_version": 1,
+      "source_span": {
+        "file": "internal/app/container.go",
+        "start_line": 12,
+        "start_column": 1,
+        "end_line": 12,
+        "end_column": 48
+      },
+      "module_version": "v0.3.0",
+      "revision": "9f2c1a"
+    },
+    {
+      "id": "service:*app.UserService",
+      "kind": "service",
+      "name": "*app.UserService",
+      "schema_version": 1,
+      "source_span": {
+        "file": "internal/app/container.go",
+        "start_line": 13,
+        "start_column": 1,
+        "end_line": 13,
+        "end_column": 61
+      },
+      "module_version": "v0.3.0",
+      "revision": "9f2c1a"
+    },
+    {
+      "id": "service:*postgres.Repository",
+      "kind": "service",
+      "name": "*postgres.Repository",
+      "schema_version": 1,
+      "source_span": {
+        "file": "internal/app/container.go",
+        "start_line": 12,
+        "start_column": 1,
+        "end_line": 12,
+        "end_column": 48
+      },
+      "module_version": "v0.3.0",
+      "revision": "9f2c1a"
+    }
+  ],
+  "edges": [
+    {
+      "from": "binding:*app.UserService",
+      "kind": "binds",
+      "to": "service:*app.UserService",
+      "confidence": "declared",
+      "evidence": "internal/app/container.go:13 declares NewUserService"
+    },
+    {
+      "from": "binding:*app.UserService",
+      "kind": "injects",
+      "to": "service:*postgres.Repository",
+      "confidence": "declared",
+      "evidence": "internal/app/container.go:13: NewUserService requires *postgres.Repository"
+    },
+    {
+      "from": "binding:*app.UserService",
+      "kind": "references",
+      "to": "constructor:example.com/app.NewUserService",
+      "confidence": "declared",
+      "evidence": "internal/app/container.go:13 declares NewUserService"
+    },
+    {
+      "from": "binding:*postgres.Repository",
+      "kind": "binds",
+      "to": "service:*postgres.Repository",
+      "confidence": "declared",
+      "evidence": "internal/app/container.go:12 declares NewPostgresRepository"
+    },
+    {
+      "from": "binding:*postgres.Repository",
+      "kind": "references",
+      "to": "constructor:example.com/app/postgres.NewPostgresRepository",
+      "confidence": "declared",
+      "evidence": "internal/app/container.go:12 declares NewPostgresRepository"
+    },
+    {
+      "from": "constructor:example.com/app.NewUserService",
+      "kind": "returns",
+      "to": "service:*app.UserService",
+      "confidence": "declared",
+      "evidence": "internal/app/container.go:13 declares NewUserService"
+    },
+    {
+      "from": "constructor:example.com/app/postgres.NewPostgresRepository",
+      "kind": "returns",
+      "to": "service:*postgres.Repository",
+      "confidence": "declared",
+      "evidence": "internal/app/container.go:12 declares NewPostgresRepository"
+    }
+  ]
+}

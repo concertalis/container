@@ -1,3 +1,5 @@
+github.com/concertalis/contracts v0.1.0 h1:XZfaDl6rc5K69BIQgLa6/zx4i1qCp3evNxFG4a16E/Q=
+github.com/concertalis/contracts v0.1.0/go.mod h1:jPZCoML2wksRu1IWUFxq/8rk+S2DjmGPX68HdWju9zM=
 github.com/google/go-cmp v0.6.0 h1:ofyhxvXcZhMsU5ulbFiLKl/XBFqE1GSq7atu8tAmTRI=
 github.com/google/go-cmp v0.6.0/go.mod h1:17dUlkBOakJ0+DkrSSNjCkIjxS6bF9zb3elmeNGIjoY=
 golang.org/x/mod v0.43.0 h1:MFuq5J6s35W9D3IjkwyWc9vHh0nENOrt5K8Iof4ofmg=
