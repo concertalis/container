@@ -6,11 +6,14 @@ missing bindings, cycles and scope leaks before anything is constructed. It is f
 applications that want constructors to ask for their dependencies and a graph
 they can validate in a unit test, instead of a package-level service locator.
 
-> **Status: v0.1.0, descriptors and validation.** The public package implements
-> the surface fixed by the [public contract ADR](adr/0001-public-contract.md):
-> keys, lifetimes, descriptors and the validation pass. [ADR 0002](adr/0002-generator-and-runtime.md)
-> fixes the v0.2.0 generator and runtime surface; request scopes, decorators and the
-> intelligence descriptors stay later milestones.
+> **Status: v0.2.0.** The public package implements the
+> [public contract ADR](adr/0001-public-contract.md): keys, lifetimes,
+> descriptors and the validation pass. v0.2.0 adds the value-scoped `Runtime`
+> with typed test overrides, the `container/gen` service-graph generator, the
+> `container/descriptor` intelligence descriptor export and the
+> `container/conformance` checks. `Scoped` descriptors validate, but the
+> generator refuses them because v0.2.0 has no request or message scope, and
+> decorators are not included.
 
 ## What the container does
 
@@ -24,6 +27,12 @@ A component declares what it can build and what that needs:
   and transient (a new instance per resolution).
 - **Validation.** Duplicate providers, missing bindings, cycles and scope leaks
   are reported before the application starts, with the key that caused them.
+- **Generation.** `container/gen` turns a validated graph into plain Go wiring
+  carrying a fingerprint, so a stale generated file fails the build.
+- **Runtime overrides.** A generated container owns a `Runtime` value; typed
+  test overrides are installed before boot and sealed by `Start`.
+- **Intelligence descriptors.** `container/descriptor` exports the declared
+  service, binding and constructor nodes and their edges as byte-stable JSON.
 
 ```mermaid
 flowchart LR
@@ -34,8 +43,8 @@ flowchart LR
     Resolve -->|"Violation"| Violations["Violations<br/>DuplicateProvider / MissingBinding / Cycle / ScopeLeak"]
 ```
 
-Resolution only follows requires-edges from the keys a caller asks for; the
-lifetime on each descriptor is what turns a reachable binding into a
+Validation walks the requires-edges of every provided key; the lifetime on each
+descriptor is what turns a singleton requiring a shorter-lived binding into a
 `ScopeLeak`, which is why that failure is reported before anything is
 constructed.
 
@@ -48,9 +57,19 @@ dependencies as arguments; nothing reaches into a package-level registry.
 github.com/concertalis/container
 ```
 
-Ecosystem dependency: `contracts`, deferred by ADR 0001. v0.1.0 keeps no
-`require` line; the release that needs a shared sentinel or diagnostic type adds
-the import and drops the local shape.
+Requires Go 1.27 or later. The root package imports only the standard library
+and one documented use of `reflect`; `container/descriptor` adds
+`github.com/concertalis/contracts`, and `container/gen` adds
+`golang.org/x/tools` for `go/packages` at generation time. Nothing else from
+the ecosystem is imported.
+
+## What v0.2.0 does not do
+
+- No request or message scope: `Scoped` descriptors validate, but the generator
+  refuses them with `ErrUnsupportedLifetime`.
+- No decorators, no multi-bindings and no variadic constructors.
+- No optional parameters and no lazy providers.
+- No global runtime or registry, and no reflective construction.
 
 ## Development
 

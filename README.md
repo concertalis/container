@@ -4,17 +4,77 @@
 
 Dependency injection descriptors, graph compiler and generated plain-Go runtime.
 
-> **Status: v0.1.0, contract only.** v0.1.0 publishes the public contract in
-> [ADR 0001](docs/adr/0001-public-contract.md); no implementation ships yet, so
-> the importable package carries only its package documentation. The proposed
-> surface comes from the Concertalis ecosystem specification (§3 Container),
-> which is maintained privately.
+> **Status: v0.2.0.** The public contract in
+> [ADR 0001](docs/adr/0001-public-contract.md) is implemented: keys, lifetimes,
+> descriptors and graph validation. v0.2.0 adds the value-scoped `Runtime` with
+> typed test overrides and the `container/gen` service-graph generator, plus the
+> `container/descriptor` intelligence descriptor export and the
+> `container/conformance` checks.
+>
+> `Scoped` descriptors validate, but the generator refuses them because v0.2.0
+> has no request or message scope, and decorators are not included.
 
 ## Module
 
 ```text
 github.com/concertalis/container
 ```
+
+Requires Go 1.27 or later. The root package imports only the standard library
+and one documented use of `reflect`; `container/descriptor` adds
+`github.com/concertalis/contracts`, and `container/gen` adds
+`golang.org/x/tools` for `go/packages` at generation time. Nothing else from
+the ecosystem is imported.
+
+## Usage
+
+Declare descriptors, then validate the graph before anything is constructed:
+
+```go
+graph := []container.Descriptor{
+	{Provider: "NewUserRepository", Provides: container.Key{Type: "*app.UserRepository"}, Lifetime: container.Singleton},
+	{Provider: "NewUserService", Provides: container.Key{Type: "*app.UserService"}, Requires: []container.Key{{Type: "*app.UserRepository"}}, Lifetime: container.Singleton},
+}
+if violations := container.Validate(graph); violations != nil {
+	return violations
+}
+```
+
+A generated container owns a `Runtime` value. Replace a binding by type before
+`Start` seals the runtime:
+
+```go
+type fakeStringer struct{}
+
+func (fakeStringer) String() string { return "fake" }
+
+rt := container.NewRuntime()
+if err := container.Replace[fmt.Stringer](rt, fakeStringer{}); err != nil {
+	return err
+}
+value, ok := rt.Override(container.Key{Type: "fmt.Stringer"})
+fmt.Println(value.(fmt.Stringer).String(), ok) // fake true
+if err := rt.Seal(); err != nil {
+	return err
+}
+err := container.Replace[fmt.Stringer](rt, fakeStringer{})
+fmt.Println(errors.Is(err, container.ErrAlreadyBooted)) // true
+```
+
+`container/gen` takes a module directory, a package and a validated graph and
+returns plain Go wiring carrying a fingerprint; `container/descriptor` exports
+the `service`, `binding` and `constructor` nodes and their edges as
+byte-stable JSON. Runnable versions live in `example_test.go`, and
+`go test ./...` executes them.
+
+## What v0.2.0 does not do
+
+- No request or message scope: `Scoped` descriptors validate, but the generator
+  refuses them with `ErrUnsupportedLifetime`.
+- No decorators, no multi-bindings and no variadic constructors.
+- No optional parameters and no lazy providers.
+- No global runtime or registry, and no reflective construction: reflection
+  only derives an override key, and generated code calls constructors directly.
 
 ## Place in the ecosystem
 

@@ -6,11 +6,15 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
 ### Added
 
 - Descriptor values, keys and lifetimes (`Key`, `Lifetime`, `Descriptor`) and
   graph validation (`Validate`, `Violation`, `Violations`), which reports every
-  violation in a deterministic order.
+  violation in a deterministic order. `Key.Validate` rejects `#` in a key type,
+  because the node ID grammar reads `#` as the separator between the type and
+  the qualifier.
 - The service-graph generator `container/gen`, which loads constructors with
   `go/packages` and emits plain-Go wiring carrying a staleness fingerprint, and
   the container `Runtime` with typed test overrides (`Replace`, `Override`,
@@ -23,10 +27,10 @@ to [Semantic Versioning](https://semver.org/).
   [ADR 0003](docs/adr/0003-descriptor-export.md).
 - CI runs the matrix only when a Go change can alter its result.
 
-### Changed
+### Notes
 
-- `Key.Validate` rejects `#` in a key type, because the node ID grammar reads
-  `#` as the separator between the type and the qualifier.
+- `Scoped` descriptors validate, but the generator refuses them because v0.2.0
+  has no request or message scope; decorators are not included.
 
 ## [0.1.0] - 2026-12-03
 
