@@ -6,13 +6,13 @@ missing bindings, cycles and scope leaks before anything is constructed. It is f
 applications that want constructors to ask for their dependencies and a graph
 they can validate in a unit test, instead of a package-level service locator.
 
-> **Status: v0.2.0.** The public package implements the
+> **Status: v0.3.0.** The public package implements the
 > [public contract ADR](adr/0001-public-contract.md): keys, lifetimes,
-> descriptors and the validation pass. v0.2.0 adds the value-scoped `Runtime`
-> with typed test overrides, the `container/gen` service-graph generator, the
+> descriptors and the validation pass, plus the value-scoped `Runtime` with typed test overrides, the `container/gen` service-graph generator, the
 > `container/descriptor` intelligence descriptor export and the
-> `container/conformance` checks. `Scoped` descriptors validate, but the
-> generator refuses them because v0.2.0 has no request or message scope, and
+> `container/conformance` checks. v0.3.0 lets the generator replace an old or
+> broken `container_gen.go`. `Scoped` descriptors validate, but the
+> generator refuses them because the runtime has no request or message scope, and
 > decorators are not included.
 
 ## What the container does
@@ -64,7 +64,7 @@ and one documented use of `reflect`; `container/descriptor` adds
 `golang.org/x/tools` for `go/packages` at generation time. Nothing else from
 the ecosystem is imported.
 
-## What v0.2.0 does not do
+## What it does not do
 
 - No request or message scope: `Scoped` descriptors validate, but the generator
   refuses them with `ErrUnsupportedLifetime`.

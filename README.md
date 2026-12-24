@@ -4,15 +4,16 @@
 
 Dependency injection descriptors, graph compiler and generated plain-Go runtime.
 
-> **Status: v0.2.0.** The public contract in
+> **Status: v0.3.0.** The public contract in
 > [ADR 0001](docs/adr/0001-public-contract.md) is implemented: keys, lifetimes,
-> descriptors and graph validation. v0.2.0 adds the value-scoped `Runtime` with
-> typed test overrides and the `container/gen` service-graph generator, plus the
+> descriptors and graph validation, the value-scoped `Runtime` with typed test
+> overrides and the `container/gen` service-graph generator, plus the
 > `container/descriptor` intelligence descriptor export and the
-> `container/conformance` checks.
+> `container/conformance` checks. v0.3.0 lets the generator replace an old or
+> broken `container_gen.go`.
 >
-> `Scoped` descriptors validate, but the generator refuses them because v0.2.0
-> has no request or message scope, and decorators are not included.
+> `Scoped` descriptors validate, but the generator refuses them because the
+> runtime has no request or message scope, and decorators are not included.
 
 ## Module
 
@@ -67,7 +68,7 @@ the `service`, `binding` and `constructor` nodes and their edges as
 byte-stable JSON. Runnable versions live in `example_test.go`, and
 `go test ./...` executes them.
 
-## What v0.2.0 does not do
+## What it does not do
 
 - No request or message scope: `Scoped` descriptors validate, but the generator
   refuses them with `ErrUnsupportedLifetime`.

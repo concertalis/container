@@ -176,9 +176,9 @@ $ xdrun ci
 - The non-goal "The intelligence descriptor file" no longer applies to v0.2.0. [ADR 0003](0003-descriptor-export.md) supersedes it, and `container/descriptor` ships in v0.2.0.
 - A stale generated file fails a build only when that build runs `gen.Check`. The compiler does not read the fingerprint, so a stale file whose constructor calls still type-check compiles.
 
-### 2026-12-24: generation ignores its existing output (Proposed)
+### 2026-12-24: generation ignores its existing output (Accepted)
 
 - `gen.Generate` and `gen.Check` locate the target package's folder and name without type-checking it, then load the package with a `go/packages` overlay that replaces `Request.Output` (default `container_gen.go`) with empty declarations of the generated type: `<T>`, `New<T>`, `Start`, `Stop` and `Runtime`. The overlay is supplied even when the file does not exist yet.
 - An old generated file whose constructor calls no longer match therefore does not block regeneration, and a package that already uses `NewApp` before its first run type-checks. Real compile errors in the rest of the package are still reported.
 - `Request` gains the optional field `Overlay map[string][]byte`, keyed by absolute path like the one in `go/packages`. When package `a` uses the generated type of package `b`, neither could be generated first: a caller that knows both passes stand-in declarations for `b`. The entry for `Output` is always the generator's own.
-- The rest of the public API, the generated source and the fingerprint are unchanged. The overlay affects loading only and writes nothing. The new field makes the next release a minor version, v0.3.0.
+- The rest of the public API, the generated source and the fingerprint are unchanged. The overlay affects loading only and writes nothing. The new field makes this a minor version, v0.3.0.
