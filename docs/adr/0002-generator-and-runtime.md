@@ -180,4 +180,5 @@ $ xdrun ci
 
 - `gen.Generate` and `gen.Check` locate the target package's folder and name without type-checking it, then load the package with a `go/packages` overlay that replaces `Request.Output` (default `container_gen.go`) with empty declarations of the generated type: `<T>`, `New<T>`, `Start`, `Stop` and `Runtime`. The overlay is supplied even when the file does not exist yet.
 - An old generated file whose constructor calls no longer match therefore does not block regeneration, and a package that already uses `NewApp` before its first run type-checks. Real compile errors in the rest of the package are still reported.
-- The public API, generated source and fingerprint are unchanged. The overlay affects loading only and writes nothing.
+- `Request` gains the optional field `Overlay map[string][]byte`, keyed by absolute path like the one in `go/packages`. When package `a` uses the generated type of package `b`, neither could be generated first: a caller that knows both passes stand-in declarations for `b`. The entry for `Output` is always the generator's own.
+- The rest of the public API, the generated source and the fingerprint are unchanged. The overlay affects loading only and writes nothing. The new field makes the next release a minor version, v0.3.0.

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"go/types"
+	"maps"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -34,6 +35,11 @@ type Request struct {
 	TypeName string
 	// Output is the file under Dir; it defaults to container_gen.go.
 	Output string
+	// Overlay replaces the content of files while the package loads, by
+	// absolute path. A file does not have to exist. Use it when this package
+	// needs another generated file that is missing or old. It writes nothing,
+	// and Output is always ignored whatever Overlay says about it.
+	Overlay map[string][]byte
 	// Graph is the validated descriptor set.
 	Graph []container.Descriptor
 }
@@ -155,17 +161,18 @@ func load(req Request) (*types.Package, error) {
 	if abs, absErr := filepath.Abs(outputPath); absErr == nil {
 		outputPath = abs
 	}
+	// Ignore whatever the existing generated file contains: an old file can
+	// stop compiling after a constructor changes, and the package may already
+	// use NewApp before the first run. Replacing it with the same declarations
+	// makes generation independent of that file's contents.
+	overlay := make(map[string][]byte, len(req.Overlay)+1)
+	maps.Copy(overlay, req.Overlay)
+	overlay[filepath.Clean(outputPath)] = outputStub(pkgName, req.TypeName)
 	cfg := &packages.Config{
 		Dir: req.Dir,
 		Mode: packages.NeedName | packages.NeedTypes | packages.NeedImports |
 			packages.NeedDeps,
-		// Ignore whatever the existing generated file contains: an old file
-		// can stop compiling after a constructor changes, and the package may
-		// already use NewApp before the first run. Replacing it with the same
-		// declarations makes generation independent of that file's contents.
-		Overlay: map[string][]byte{
-			filepath.Clean(outputPath): outputStub(pkgName, req.TypeName),
-		},
+		Overlay: overlay,
 	}
 	pkgs, err := packages.Load(cfg, req.Package)
 	if err != nil {

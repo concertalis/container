@@ -6,6 +6,10 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `gen.Request.Overlay` replaces file contents while the package loads, so a package that uses another generated container can be generated while that other file is missing or old.
+
 ### Changed
 
 - `container/gen` ignores the existing generated output while loading the package, so `Generate` and `Check` still work after a constructor changes, when the old output contains broken Go, or when the package already uses `NewApp` before the first run. A dated Proposed amendment records this in ADR 0002.

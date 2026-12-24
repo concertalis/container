@@ -219,6 +219,47 @@ func TestGenerateWithCustomOutputName(t *testing.T) {
 	buildFixture(t, dir)
 }
 
+func TestGenerateOverlayStandsInForAnotherGeneratedPackage(t *testing.T) {
+	t.Parallel()
+
+	dir := fixture(t, fixtureApp)
+	write(t, dir, "other/other.go", "package other\n\nvar Start = NewApp\n")
+	write(t, dir, "app/uses.go", "package app\n\nimport \"example.com/fixture/other\"\n\nvar _ = other.NewApp\n")
+
+	req := request(dir)
+	if _, err := Generate(req); err == nil || !strings.Contains(err.Error(), "does not type-check") {
+		t.Fatalf("Generate without the other package's file = %v, want a type-check error", err)
+	}
+
+	pending := filepath.Join(dir, "other", "container_gen.go")
+	own := filepath.Join(dir, "app", "container_gen.go")
+	req.Overlay = map[string][]byte{
+		pending: []byte("package other\n\ntype App struct{}\n\nfunc NewApp() *App { return nil }\n"),
+		own:     []byte("package app\n\nfunc broken( {\n"),
+	}
+	result, err := Generate(req)
+	if err != nil {
+		t.Fatalf("Generate with overlay: %v", err)
+	}
+	if err = Check(req, result.Source); err != nil {
+		t.Errorf("Check with overlay: %v", err)
+	}
+	if len(req.Overlay) != 2 || !bytes.Contains(req.Overlay[own], []byte("broken")) {
+		t.Error("Generate changed the caller's overlay")
+	}
+	if _, err = os.Stat(pending); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Generate wrote the overlay to disk: %v", err)
+	}
+
+	plain, err := Generate(request(fixture(t, fixtureApp)))
+	if err != nil {
+		t.Fatalf("Generate without overlay: %v", err)
+	}
+	if !bytes.Equal(plain.Source, result.Source) {
+		t.Error("the overlay changed the generated source")
+	}
+}
+
 func TestGenerateStillReportsApplicationCompileErrors(t *testing.T) {
 	t.Parallel()
 
