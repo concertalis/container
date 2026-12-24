@@ -100,8 +100,8 @@ func Generate(req Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if err := validateAccessors(req.Graph, pkg, req.TypeName); err != nil {
-		return Result{}, err
+	if accessorErr := validateAccessors(req.Graph, pkg, req.TypeName); accessorErr != nil {
+		return Result{}, accessorErr
 	}
 	bindings, err := resolve(req.Graph, pkg)
 	if err != nil {
@@ -271,8 +271,8 @@ func validateAccessors(graph []container.Descriptor, pkg *types.Package, typeNam
 	if obj := pkg.Scope().Lookup(typeName); obj != nil {
 		if named, ok := types.Unalias(obj.Type()).(*types.Named); ok {
 			methods := types.NewMethodSet(types.NewPointer(named))
-			for i := 0; i < methods.Len(); i++ {
-				declared[methods.At(i).Obj().Name()] = true
+			for method := range methods.Methods() {
+				declared[method.Obj().Name()] = true
 			}
 		}
 	}

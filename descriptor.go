@@ -13,11 +13,11 @@ import (
 // constructed value, or ErrNotStarted before a successful Start and after Stop.
 // An empty Accessor generates no method.
 type Descriptor struct {
-	Provider string
 	Provides Key
+	Provider string
+	Accessor string
 	Requires []Key
 	Lifetime Lifetime
-	Accessor string
 }
 
 // Validate checks a descriptor in isolation. Whether the graph as a whole is
