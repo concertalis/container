@@ -28,8 +28,12 @@ A component declares what it can build and what that needs:
 - **Validation.** Duplicate providers, missing bindings, cycles and scope leaks
   are reported before the application starts, with the key that caused them.
 - **Generation.** `container/gen` turns a validated graph into plain Go wiring
-  carrying a fingerprint. Call `gen.Check` from a test or CI step to fail on a
-  stale generated file; the compiler alone does not detect one.
+  carrying a generator-versioned fingerprint. Call `gen.Check` from a test or CI
+  step to fail on a stale generated file, including one written by an older
+  generator; the compiler alone does not detect one.
+- **Cleanup errors.** Constructors may return `func()` or `func() error`
+  cleanups. `Stop` runs them in reverse creation order, joins their errors with
+  the provider names, and is a no-op on a second or parallel call.
 - **Runtime overrides.** A generated container owns a `Runtime` value; typed
   test overrides are installed before boot and sealed by `Start`.
 - **Intelligence descriptors.** `container/descriptor` exports the declared

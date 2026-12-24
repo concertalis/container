@@ -94,7 +94,7 @@ func renderSource(req Request, pkg *types.Package, ordered []binding, fingerprin
 
 	var body bytes.Buffer
 
-	fmt.Fprintf(&body, "// %s is the generated container for this package.\ntype %s struct {\n\trt       *container.Runtime\n\tmu       sync.Mutex\n\trunning  bool\n\tcleanups []func()\n",
+	fmt.Fprintf(&body, "// %s is the generated container for this package.\ntype %s struct {\n\trt          *container.Runtime\n\tmu          sync.Mutex\n\trunning     bool\n\tstarted     bool\n\tstopClaimed bool\n\tcleanupNames []string\n\tcleanups     []func() error\n",
 		req.TypeName, req.TypeName)
 	for i, item := range ordered {
 		if item.descriptor.Accessor != "" {
@@ -124,7 +124,7 @@ func renderSource(req Request, pkg *types.Package, ordered []binding, fingerprin
 	for i := range ordered {
 		fmt.Fprintf(&body, "\t\tbad%d bool\n", i)
 	}
-	fmt.Fprintf(&body, "\t)\n\n")
+	fmt.Fprintf(&body, "\t)\n\tvar cleanupNames []string\n\tvar cleanups []func() error\n\n")
 
 	for i, item := range ordered {
 		guards := make([]string, 0, len(item.descriptor.Requires))
@@ -157,8 +157,11 @@ func renderSource(req Request, pkg *types.Package, ordered []binding, fingerprin
 			fmt.Fprintf(&body, "\t} else {\n\t\tvalue, err := %s\n\t\tif err != nil {\n\t\t\tbad%d = true\n\t\t\terrs = append(errs, fmt.Errorf(%q, err))\n\t\t} else {\n\t\t\tp%d = value\n\t\t}\n\t}\n\n",
 				call, i, item.descriptor.Provider+": %w", i)
 		case formCleanup:
-			fmt.Fprintf(&body, "\t} else {\n\t\tvalue, cleanup, err := %s\n\t\tif err != nil {\n\t\t\tbad%d = true\n\t\t\terrs = append(errs, fmt.Errorf(%q, err))\n\t\t} else {\n\t\t\tp%d = value\n\t\t\tif cleanup != nil {\n\t\t\t\ta.cleanups = append(a.cleanups, cleanup)\n\t\t\t}\n\t\t}\n\t}\n\n",
-				call, i, item.descriptor.Provider+": %w", i)
+			fmt.Fprintf(&body, "\t} else {\n\t\tvalue, cleanup, err := %s\n\t\tif err != nil {\n\t\t\tbad%d = true\n\t\t\terrs = append(errs, fmt.Errorf(%q, err))\n\t\t} else {\n\t\t\tp%d = value\n\t\t\tif cleanup != nil {\n\t\t\t\tcleanupNames = append(cleanupNames, %q)\n\t\t\t\tcleanups = append(cleanups, func() error { cleanup(); return nil })\n\t\t\t}\n\t\t}\n\t}\n\n",
+				call, i, item.descriptor.Provider+": %w", i, item.descriptor.Provider)
+		case formCleanupError:
+			fmt.Fprintf(&body, "\t} else {\n\t\tvalue, cleanup, err := %s\n\t\tif err != nil {\n\t\t\tbad%d = true\n\t\t\terrs = append(errs, fmt.Errorf(%q, err))\n\t\t} else {\n\t\t\tp%d = value\n\t\t\tif cleanup != nil {\n\t\t\t\tcleanupNames = append(cleanupNames, %q)\n\t\t\t\tcleanups = append(cleanups, cleanup)\n\t\t\t}\n\t\t}\n\t}\n\n",
+				call, i, item.descriptor.Provider+": %w", i, item.descriptor.Provider)
 		}
 	}
 
@@ -170,7 +173,7 @@ func renderSource(req Request, pkg *types.Package, ordered []binding, fingerprin
 	}
 	fmt.Fprintf(&body, "\t%s = %s\n\n", strings.Join(targets, ", "), strings.Join(uses, ", "))
 
-	fmt.Fprintf(&body, "\tif len(errs) > 0 {\n\t\ta.stop()\n\t\treturn errors.Join(errs...)\n\t}\n\tif err := a.rt.Unused(); err != nil {\n\t\ta.stop()\n\t\treturn err\n\t}\n\ta.mu.Lock()\n\ta.running = true\n")
+	fmt.Fprintf(&body, "\tif len(errs) > 0 {\n\t\terrs = append(errs, a.runCleanups(cleanupNames, cleanups)...)\n\t\treturn errors.Join(errs...)\n\t}\n\tif err := a.rt.Unused(); err != nil {\n\t\terrs = append(errs, err)\n\t\terrs = append(errs, a.runCleanups(cleanupNames, cleanups)...)\n\t\treturn errors.Join(errs...)\n\t}\n\ta.mu.Lock()\n\ta.started = true\n\ta.running = true\n\ta.cleanupNames = cleanupNames\n\ta.cleanups = cleanups\n")
 	for i, item := range ordered {
 		if item.descriptor.Accessor != "" {
 			fmt.Fprintf(&body, "\ta.v%d = p%d\n", i, i)
@@ -178,8 +181,8 @@ func renderSource(req Request, pkg *types.Package, ordered []binding, fingerprin
 	}
 	fmt.Fprintf(&body, "\ta.mu.Unlock()\n\treturn nil\n}\n\n")
 
-	fmt.Fprintf(&body, "// Stop runs the cleanups in reverse creation order.\nfunc (a *%s) Stop(ctx context.Context) error {\n\t_ = ctx\n\ta.mu.Lock()\n\ta.running = false\n\ta.mu.Unlock()\n\ta.stop()\n\treturn nil\n}\n\n", req.TypeName)
-	fmt.Fprintf(&body, "func (a *%s) stop() {\n\tfor i := len(a.cleanups) - 1; i >= 0; i-- {\n\t\ta.cleanups[i]()\n\t}\n\ta.cleanups = nil\n}\n", req.TypeName)
+	fmt.Fprintf(&body, "// Stop runs every cleanup in reverse creation order and joins their errors.\nfunc (a *%s) Stop(ctx context.Context) error {\n\t_ = ctx\n\ta.mu.Lock()\n\tif !a.started || a.stopClaimed {\n\t\ta.mu.Unlock()\n\t\treturn nil\n\t}\n\ta.stopClaimed = true\n\ta.running = false\n\tnames := a.cleanupNames\n\tcleanups := a.cleanups\n\ta.cleanupNames = nil\n\ta.cleanups = nil\n\ta.mu.Unlock()\n\treturn errors.Join(a.runCleanups(names, cleanups)...)\n}\n\n", req.TypeName)
+	fmt.Fprintf(&body, "func (a *%s) runCleanups(names []string, cleanups []func() error) []error {\n\tvar errs []error\n\tfor i := len(cleanups) - 1; i >= 0; i-- {\n\t\tif cleanups[i] == nil {\n\t\t\tcontinue\n\t\t}\n\t\tif err := cleanups[i](); err != nil {\n\t\t\terrs = append(errs, fmt.Errorf(\"%%s: cleanup: %%w\", names[i], err))\n\t\t}\n\t}\n\treturn errs\n}\n", req.TypeName)
 
 	var out bytes.Buffer
 	out.WriteString("// Code generated by container/gen. DO NOT EDIT.\n")

@@ -10,7 +10,13 @@ to [Semantic Versioning](https://semver.org/).
 
 - `container.Descriptor.Accessor` names an optional typed accessor method on the generated container. `Start` and `Stop` make the accessor safe from another goroutine, and reading it before a successful `Start`, after a failed `Start` or after `Stop` returns the zero value and `container.ErrNotStarted`. A value installed with `Replace` is what the accessor returns.
 - `container.DuplicateAccessor` reports two descriptors declaring the same accessor name, and `Descriptor.Validate` refuses an accessor that is not an exported Go identifier.
-- `container/gen` emits the accessor methods, includes a non-empty accessor in the fingerprint and refuses accessor names that collide with `Start`, `Stop`, `Runtime` or with a method the application declares on the generated type in another file. A graph without accessors keeps its fingerprint.
+- `container/gen` emits the accessor methods, includes a non-empty accessor in the fingerprint and refuses accessor names that collide with `Start`, `Stop`, `Runtime` or with a method the application declares on the generated type in another file.
+- Constructors may now also return `(T, func() error, error)`. The existing `(T, func(), error)` form keeps working.
+
+### Changed
+
+- `Stop` runs every cleanup in reverse creation order even when one fails and returns the errors joined, each naming its provider. A second or parallel `Stop` does nothing and returns nil. When `Start` fails halfway, its error keeps the original failure first and includes the cleanup errors too.
+- The fingerprint now carries generator version 2. Generated files from v0.3.0 report `ErrStale` from `Check` even when their descriptors and constructors did not change, so they are regenerated with the new cleanup behaviour.
 
 ## [0.3.0] - 2026-12-24
 

@@ -188,22 +188,6 @@ func TestAccessorChangesFingerprint(t *testing.T) {
 	}
 }
 
-// TestWithoutAccessorsFingerprintIsUnchanged guards the promise that adding the
-// accessor feature alone does not invalidate every existing generated file.
-func TestWithoutAccessorsFingerprintIsUnchanged(t *testing.T) {
-	t.Parallel()
-
-	dir := fixture(t, fixtureApp)
-	result, err := Generate(request(dir))
-	if err != nil {
-		t.Fatalf("Generate: %v", err)
-	}
-	const legacy = "1dee511a58b5ee08d59d36b12a4b8d84c5d973a007fe82f1e1b3f339adcb9b94"
-	if result.Fingerprint != legacy {
-		t.Fatalf("fingerprint without accessors = %s, want %s", result.Fingerprint, legacy)
-	}
-}
-
 const fixtureRaceApp = `package app
 
 import "sync"

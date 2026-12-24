@@ -394,6 +394,16 @@ func main() {
 		fmt.Fprintln(os.Stderr, "the constructor did not receive the replacement")
 		os.Exit(1)
 	}
+	service, err := instance.Service()
+	if err != nil || service == nil || service.Repo != replaced {
+		fmt.Fprintln(os.Stderr, "reach Service:", service, err)
+		os.Exit(1)
+	}
+	repo, err := instance.Repo()
+	if err != nil || repo != replaced {
+		fmt.Fprintln(os.Stderr, "reach Repo:", repo, err)
+		os.Exit(1)
+	}
 	fmt.Println("override honoured")
 
 	if err := container.Replace[*dep.Repo](instance.Runtime(), &dep.Repo{}); !errors.Is(err, container.ErrAlreadyBooted) {
@@ -401,6 +411,16 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Println("late replace refused")
+
+	if err := instance.Stop(context.Background()); err != nil {
+		fmt.Fprintln(os.Stderr, "stop:", err)
+		os.Exit(1)
+	}
+	if value, err := instance.Service(); value != nil || !errors.Is(err, container.ErrNotStarted) {
+		fmt.Fprintln(os.Stderr, "after stop:", value, err)
+		os.Exit(1)
+	}
+	fmt.Println("stopped")
 }
 `
 
@@ -408,7 +428,10 @@ func TestGeneratedContainerHonoursReplace(t *testing.T) {
 	t.Parallel()
 
 	dir := fixture(t, fixtureOverridableApp)
-	result, err := Generate(request(dir))
+	req := request(dir)
+	req.Graph[0].Accessor = "Repo"
+	req.Graph[1].Accessor = "Service"
+	result, err := Generate(req)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
@@ -422,7 +445,7 @@ func TestGeneratedContainerHonoursReplace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("running the generated container: %v\n%s\n%s", err, output, result.Source)
 	}
-	const want = "override honoured\nlate replace refused\n"
+	const want = "override honoured\nlate replace refused\nstopped\n"
 	if got := string(output); got != want {
 		t.Fatalf("generated container printed %q, want %q", got, want)
 	}

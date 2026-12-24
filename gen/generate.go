@@ -66,6 +66,7 @@ const (
 	formValue form = iota + 1
 	formError
 	formCleanup
+	formCleanupError
 )
 
 // binding is one descriptor resolved against a constructor signature.
@@ -357,26 +358,35 @@ func resultForm(provider string, results *types.Tuple) (types.Type, form, error)
 		}
 		return results.At(0).Type(), formError, nil
 	case 3:
-		if !isCleanup(results.At(1).Type()) {
-			return nil, 0, fmt.Errorf("container/gen: %s returns a second value that is not func()", provider)
+		cleanupForm, ok := cleanupResult(results.At(1).Type())
+		if !ok {
+			return nil, 0, fmt.Errorf("container/gen: %s returns a second value that is not func() or func() error", provider)
 		}
 		if !types.Identical(results.At(2).Type(), errorType) {
 			return nil, 0, fmt.Errorf("container/gen: %s returns a third value that is not error", provider)
 		}
-		return results.At(0).Type(), formCleanup, nil
+		return results.At(0).Type(), cleanupForm, nil
 	default:
 		return nil, 0, fmt.Errorf(
-			"container/gen: %s returns %d values; want T, (T, error) or (T, func(), error)",
+			"container/gen: %s returns %d values; want T, (T, error), (T, func(), error) or (T, func() error, error)",
 			provider, results.Len())
 	}
 }
 
-func isCleanup(t types.Type) bool {
+func cleanupResult(t types.Type) (form, bool) {
 	sig, ok := t.(*types.Signature)
-	if !ok {
-		return false
+	if !ok || sig.Variadic() || sig.Params().Len() != 0 {
+		return 0, false
 	}
-	return !sig.Variadic() && sig.Params().Len() == 0 && sig.Results().Len() == 0
+	switch sig.Results().Len() {
+	case 0:
+		return formCleanup, true
+	case 1:
+		if types.Identical(sig.Results().At(0).Type(), types.Universe.Lookup("error").Type()) {
+			return formCleanupError, true
+		}
+	}
+	return 0, false
 }
 
 func shapeOf(f form) string {
@@ -385,6 +395,8 @@ func shapeOf(f form) string {
 		return "T,error"
 	case formCleanup:
 		return "T,func(),error"
+	case formCleanupError:
+		return "T,func()error,error"
 	default:
 		return "T"
 	}
@@ -443,6 +455,11 @@ func order(bindings []binding) ([]binding, error) {
 	return ordered, nil
 }
 
+// generatorVersion is the version of the generated code shape and fingerprint
+// algorithm. Bumping it makes Check reject files produced by an older generator
+// even when their descriptors and constructors did not change.
+const generatorVersion = 2
+
 // fingerprint identifies the descriptors and the constructor signatures they
 // resolve to, so a changed signature changes the value.
 func fingerprint(bindings []binding) string {
@@ -452,7 +469,7 @@ func fingerprint(bindings []binding) string {
 	})
 
 	var b strings.Builder
-	b.WriteString("container/gen 1\n")
+	fmt.Fprintf(&b, "container/gen %d\n", generatorVersion)
 	for _, item := range sorted {
 		params := make([]string, 0, len(item.params))
 		for _, param := range item.params {

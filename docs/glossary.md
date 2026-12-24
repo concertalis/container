@@ -4,6 +4,10 @@
 
 The optional method name a descriptor gives the generated container so the composition root can reach that one constructed value after `Start`.
 
+## Cleanup
+
+The function a constructor may return beside its value, with signature `func()` or `func() error`, which `Stop` runs in reverse creation order.
+
 ## Descriptor
 
 A value that names one provider, the keys it requires, the single key it provides and the lifetime its instance lives under.

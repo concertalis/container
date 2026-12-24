@@ -190,3 +190,11 @@ $ xdrun ci
 - Accessor calls are safe from another goroutine while `Start` and `Stop` run: the generated type guards its running state and accessor values with a mutex.
 - `Descriptor.Validate` refuses an accessor that is not an exported Go identifier. `Validate` reports a name declared by two descriptors as a `DuplicateAccessor` violation. The generator refuses names that collide with its own `Start`, `Stop` or `Runtime` methods, or with a method the application declares on the generated type in another file.
 - The fingerprint includes a non-empty accessor. A graph without accessors hashes exactly as it did before this amendment.
+
+### 2026-12-24: cleanup errors and generator version (Proposed)
+
+- The generator accepts `(T, func() error, error)` beside the existing `(T, func(), error)` form. A `func()` cleanup is adapted to `func() error` returning nil.
+- `Stop` runs every cleanup in reverse creation order even after one fails, and returns all errors joined, each wrapped with the name of its provider. A second `Stop` does nothing and returns nil. Two parallel calls to `Stop` let one run the cleanups and the other return nil, so no cleanup runs twice.
+- When `Start` fails halfway, its error keeps the original failure first and appends the cleanup errors, joined so `errors.Is` finds both.
+- The fingerprint's generator schema line becomes `container/gen 2`. The old value let a v0.3.0 generated file with the previous `Stop` behaviour pass `Check` as current after an upgrade, even though the generated code now differs. Versioning the fingerprint makes `Check` report `ErrStale` for those files so they are regenerated. This forces a new fingerprint for every graph, including one without accessors, because the generated code changed.
+- Generated code is covered by tests that compile and run `go vet` with no accessor, all accessors, both cleanup forms, overrides, and two packages containing several generated types.
