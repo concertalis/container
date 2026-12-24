@@ -169,6 +169,24 @@ func (a *App) Server() {}
 	}
 }
 
+func TestGenerateRefusesDuplicateAccessor(t *testing.T) {
+	t.Parallel()
+
+	dir := fixture(t, fixtureApp)
+	req := request(dir)
+	req.Graph[0].Accessor = "Value"
+	req.Graph[1].Accessor = "Value"
+	_, err := Generate(req)
+	if err == nil {
+		t.Fatal("Generate with a duplicate accessor succeeded")
+	}
+	for _, want := range []string{"Value", "NewRepo", "NewService"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("duplicate accessor error %q does not name %s", err, want)
+		}
+	}
+}
+
 func TestAccessorChangesFingerprint(t *testing.T) {
 	t.Parallel()
 

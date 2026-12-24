@@ -78,10 +78,15 @@ general lookup such as `Get[T]`; only the accessors a descriptor names exist.
 Constructors may return `(T)`, `(T, error)`, `(T, func(), error)` or
 `(T, func() error, error)`. `Stop` runs every cleanup in reverse creation order
 even when one fails, returns the errors joined with their provider names, and
-does nothing on a second or parallel call. A failed `Start` keeps the original
-error first and includes cleanup errors too. `Check` compares a fingerprint that
-carries the generator version, so generated files from an older version are
-stale and must be regenerated.
+does nothing on a later call. A second or parallel call returns at once and
+does not wait for cleanups that are still running. A failed `Start` keeps the
+original error first and includes cleanup errors too. Duplicate accessor names
+are refused for the graph being generated, so separate bundles may reuse one
+name when they have separate generated containers. The generator aliases its
+own imports when an application package shares their name, so a package called
+`sync` works. `Check` compares a fingerprint that carries the generator
+version, so generated files from an older version are stale and must be
+regenerated.
 
 `container/gen` takes a module directory, a package and a validated graph and
 returns plain Go wiring carrying a fingerprint; `container/descriptor` exports

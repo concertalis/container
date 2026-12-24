@@ -113,22 +113,19 @@ func TestValidateAccessor(t *testing.T) {
 			t.Errorf("accessor %q: got nil, want an error", name)
 		}
 	}
+}
 
-	duplicate := validGraph()
-	duplicate[0].Accessor = "Value"
-	duplicate[1].Accessor = "Value"
-	violations := Validate(duplicate)
-	found := false
-	for _, violation := range violations {
-		if violation.Kind == DuplicateAccessor {
-			found = true
-			if !strings.Contains(violation.Error(), "Value") {
-				t.Errorf("duplicate accessor violation %q does not name Value", violation.Error())
-			}
-		}
+func TestValidateAllowsSameAccessorInTwoBundles(t *testing.T) {
+	t.Parallel()
+
+	// kernel validates the descriptors of every bundle together, and each
+	// bundle can generate its own container with its own Server accessor.
+	graph := []Descriptor{
+		{Provider: "NewAdminServer", Provides: key("*admin.Server"), Lifetime: Singleton, Accessor: "Server"},
+		{Provider: "NewPublicServer", Provides: key("*public.Server"), Lifetime: Singleton, Accessor: "Server"},
 	}
-	if !found {
-		t.Fatalf("duplicate accessor: got %v, want DuplicateAccessor", violations)
+	if violations := Validate(graph); violations != nil {
+		t.Fatalf("Validate with two bundles sharing an accessor name: got %v, want nil", violations)
 	}
 }
 

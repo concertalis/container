@@ -249,6 +249,25 @@ func TestGeneratedCleanupErrorsAndParallelStop(t *testing.T) {
 	}
 }
 
+func TestGeneratedStopDocumentation(t *testing.T) {
+	t.Parallel()
+
+	dir := fixture(t, fixtureApp)
+	result, err := Generate(request(dir))
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	source := string(result.Source)
+	for _, want := range []string{
+		"A second call returns at once",
+		"does not wait for cleanups that are still running",
+	} {
+		if !strings.Contains(source, want) {
+			t.Errorf("generated Stop documentation does not contain %q:\n%s", want, source)
+		}
+	}
+}
+
 func TestCheckRejectsV030Fingerprint(t *testing.T) {
 	t.Parallel()
 

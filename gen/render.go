@@ -11,11 +11,14 @@ import (
 )
 
 // imports collects the packages the generated file references and remembers the
-// alias each one needs.
+// alias each one needs. The generator's own imports may be renamed when an
+// application package uses the same name; two application packages sharing a
+// name remain an error.
 type imports struct {
 	local     string
 	byName    map[string]string
 	byPath    map[string]string
+	owned     map[string]bool
 	collision string
 }
 
@@ -24,21 +27,36 @@ func newImports(local string) *imports {
 		local:  local,
 		byName: make(map[string]string),
 		byPath: make(map[string]string),
+		owned:  make(map[string]bool),
 	}
-	im.add("context", "context")
-	im.add("errors", "errors")
-	im.add("fmt", "fmt")
-	im.add("sync", "sync")
-	im.add("github.com/concertalis/container", "container")
+	im.addOwned("context", "context")
+	im.addOwned("errors", "errors")
+	im.addOwned("fmt", "fmt")
+	im.addOwned("sync", "sync")
+	im.addOwned("github.com/concertalis/container", "container")
 	return im
 }
 
-func (im *imports) add(path, alias string) {
-	if _, ok := im.byPath[path]; ok {
-		return
-	}
+func (im *imports) addOwned(path, alias string) {
 	im.byPath[path] = alias
 	im.byName[alias] = path
+	im.owned[path] = true
+}
+
+// renameOwned gives a generator import a new alias after an application package
+// claimed its current one.
+func (im *imports) renameOwned(path, taken string) {
+	delete(im.byName, taken)
+	base := taken + "gen"
+	candidate := base
+	for i := 2; ; i++ {
+		if _, used := im.byName[candidate]; !used {
+			break
+		}
+		candidate = fmt.Sprintf("%s%d", base, i)
+	}
+	im.byName[candidate] = path
+	im.byPath[path] = candidate
 }
 
 func (im *imports) qualifier(pkg *types.Package) string {
@@ -47,8 +65,12 @@ func (im *imports) qualifier(pkg *types.Package) string {
 	}
 	name := pkg.Name()
 	if path, ok := im.byName[name]; ok && path != pkg.Path() {
-		im.collision = name
-		return name
+		if im.owned[path] {
+			im.renameOwned(path, name)
+		} else {
+			im.collision = name
+			return name
+		}
 	}
 	im.byName[name] = pkg.Path()
 	im.byPath[pkg.Path()] = name
@@ -92,31 +114,37 @@ func renderSource(req Request, pkg *types.Package, ordered []binding, fingerprin
 		rendered[i] = typ
 	}
 
+	contextPkg := im.byPath["context"]
+	errorsPkg := im.byPath["errors"]
+	fmtPkg := im.byPath["fmt"]
+	syncPkg := im.byPath["sync"]
+	containerPkg := im.byPath["github.com/concertalis/container"]
+
 	var body bytes.Buffer
 
-	fmt.Fprintf(&body, "// %s is the generated container for this package.\ntype %s struct {\n\trt          *container.Runtime\n\tmu          sync.Mutex\n\trunning     bool\n\tstarted     bool\n\tstopClaimed bool\n\tcleanupNames []string\n\tcleanups     []func() error\n",
-		req.TypeName, req.TypeName)
+	fmt.Fprintf(&body, "// %s is the generated container for this package.\ntype %s struct {\n\trt          *%s.Runtime\n\tmu          %s.Mutex\n\trunning     bool\n\tstarted     bool\n\tstopClaimed bool\n\tcleanupNames []string\n\tcleanups     []func() error\n",
+		req.TypeName, req.TypeName, containerPkg, syncPkg)
 	for i, item := range ordered {
 		if item.descriptor.Accessor != "" {
 			fmt.Fprintf(&body, "\tv%d %s\n", i, rendered[i])
 		}
 	}
 	body.WriteString("}\n\n")
-	fmt.Fprintf(&body, "// New%s returns a container with its own runtime.\nfunc New%s() *%s {\n\treturn &%s{rt: container.NewRuntime()}\n}\n\n",
-		req.TypeName, req.TypeName, req.TypeName, req.TypeName)
-	fmt.Fprintf(&body, "// Runtime returns the runtime overrides attach to.\nfunc (a *%s) Runtime() *container.Runtime {\n\treturn a.rt\n}\n\n",
-		req.TypeName)
+	fmt.Fprintf(&body, "// New%s returns a container with its own runtime.\nfunc New%s() *%s {\n\treturn &%s{rt: %s.NewRuntime()}\n}\n\n",
+		req.TypeName, req.TypeName, req.TypeName, req.TypeName, containerPkg)
+	fmt.Fprintf(&body, "// Runtime returns the runtime overrides attach to.\nfunc (a *%s) Runtime() *%s.Runtime {\n\treturn a.rt\n}\n\n",
+		req.TypeName, containerPkg)
 	for i, item := range ordered {
 		if item.descriptor.Accessor == "" {
 			continue
 		}
-		fmt.Fprintf(&body, "// %s returns the %s constructed by Start.\nfunc (a *%s) %s() (%s, error) {\n\ta.mu.Lock()\n\tdefer a.mu.Unlock()\n\tif !a.running {\n\t\tvar zero %s\n\t\treturn zero, container.ErrNotStarted\n\t}\n\treturn a.v%d, nil\n}\n\n",
+		fmt.Fprintf(&body, "// %s returns the %s constructed by Start.\nfunc (a *%s) %s() (%s, error) {\n\ta.mu.Lock()\n\tdefer a.mu.Unlock()\n\tif !a.running {\n\t\tvar zero %s\n\t\treturn zero, %s.ErrNotStarted\n\t}\n\treturn a.v%d, nil\n}\n\n",
 			item.descriptor.Accessor, item.descriptor.Provides.String(), req.TypeName, item.descriptor.Accessor,
-			rendered[i], rendered[i], i)
+			rendered[i], rendered[i], containerPkg, i)
 	}
 
-	fmt.Fprintf(&body, "// Start constructs the graph in dependency order.\nfunc (a *%s) Start(ctx context.Context) error {\n\t_ = ctx\n\tif err := a.rt.Seal(); err != nil {\n\t\treturn err\n\t}\n\n\tvar errs []error\n\tvar (\n",
-		req.TypeName)
+	fmt.Fprintf(&body, "// Start constructs the graph in dependency order.\nfunc (a *%s) Start(ctx %s.Context) error {\n\t_ = ctx\n\tif err := a.rt.Seal(); err != nil {\n\t\treturn err\n\t}\n\n\tvar errs []error\n\tvar (\n",
+		req.TypeName, contextPkg)
 
 	for i := range ordered {
 		fmt.Fprintf(&body, "\t\tp%d %s\n", i, rendered[i])
@@ -136,13 +164,13 @@ func renderSource(req Request, pkg *types.Package, ordered []binding, fingerprin
 
 		key := item.descriptor.Provides.String()
 		if len(guards) > 0 {
-			fmt.Fprintf(&body, "\tif %s {\n\t\tbad%d = true\n\t} else if override, ok := a.rt.Override(container.Key{Type: %q}); ok {\n",
-				strings.Join(guards, " || "), i, key)
+			fmt.Fprintf(&body, "\tif %s {\n\t\tbad%d = true\n\t} else if override, ok := a.rt.Override(%s.Key{Type: %q}); ok {\n",
+				strings.Join(guards, " || "), i, containerPkg, key)
 		} else {
-			fmt.Fprintf(&body, "\tif override, ok := a.rt.Override(container.Key{Type: %q}); ok {\n", key)
+			fmt.Fprintf(&body, "\tif override, ok := a.rt.Override(%s.Key{Type: %q}); ok {\n", containerPkg, key)
 		}
-		fmt.Fprintf(&body, "\t\tif value, ok := override.(%s); ok {\n\t\t\tp%d = value\n\t\t} else {\n\t\t\tbad%d = true\n\t\t\terrs = append(errs, fmt.Errorf(\"container: override for %%q has type %%T, want %%q\", %q, override, %q))\n\t\t}\n",
-			rendered[i], i, i, key, rendered[i])
+		fmt.Fprintf(&body, "\t\tif value, ok := override.(%s); ok {\n\t\t\tp%d = value\n\t\t} else {\n\t\t\tbad%d = true\n\t\t\terrs = append(errs, %s.Errorf(\"container: override for %%q has type %%T, want %%q\", %q, override, %q))\n\t\t}\n",
+			rendered[i], i, i, fmtPkg, key, rendered[i])
 
 		args := make([]string, 0, len(item.descriptor.Requires))
 		for _, required := range item.descriptor.Requires {
@@ -154,14 +182,14 @@ func renderSource(req Request, pkg *types.Package, ordered []binding, fingerprin
 		case formValue:
 			fmt.Fprintf(&body, "\t} else {\n\t\tp%d = %s\n\t}\n\n", i, call)
 		case formError:
-			fmt.Fprintf(&body, "\t} else {\n\t\tvalue, err := %s\n\t\tif err != nil {\n\t\t\tbad%d = true\n\t\t\terrs = append(errs, fmt.Errorf(%q, err))\n\t\t} else {\n\t\t\tp%d = value\n\t\t}\n\t}\n\n",
-				call, i, item.descriptor.Provider+": %w", i)
+			fmt.Fprintf(&body, "\t} else {\n\t\tvalue, err := %s\n\t\tif err != nil {\n\t\t\tbad%d = true\n\t\t\terrs = append(errs, %s.Errorf(%q, err))\n\t\t} else {\n\t\t\tp%d = value\n\t\t}\n\t}\n\n",
+				call, i, fmtPkg, item.descriptor.Provider+": %w", i)
 		case formCleanup:
-			fmt.Fprintf(&body, "\t} else {\n\t\tvalue, cleanup, err := %s\n\t\tif err != nil {\n\t\t\tbad%d = true\n\t\t\terrs = append(errs, fmt.Errorf(%q, err))\n\t\t} else {\n\t\t\tp%d = value\n\t\t\tif cleanup != nil {\n\t\t\t\tcleanupNames = append(cleanupNames, %q)\n\t\t\t\tcleanups = append(cleanups, func() error { cleanup(); return nil })\n\t\t\t}\n\t\t}\n\t}\n\n",
-				call, i, item.descriptor.Provider+": %w", i, item.descriptor.Provider)
+			fmt.Fprintf(&body, "\t} else {\n\t\tvalue, cleanup, err := %s\n\t\tif err != nil {\n\t\t\tbad%d = true\n\t\t\terrs = append(errs, %s.Errorf(%q, err))\n\t\t} else {\n\t\t\tp%d = value\n\t\t\tif cleanup != nil {\n\t\t\t\tcleanupNames = append(cleanupNames, %q)\n\t\t\t\tcleanups = append(cleanups, func() error { cleanup(); return nil })\n\t\t\t}\n\t\t}\n\t}\n\n",
+				call, i, fmtPkg, item.descriptor.Provider+": %w", i, item.descriptor.Provider)
 		case formCleanupError:
-			fmt.Fprintf(&body, "\t} else {\n\t\tvalue, cleanup, err := %s\n\t\tif err != nil {\n\t\t\tbad%d = true\n\t\t\terrs = append(errs, fmt.Errorf(%q, err))\n\t\t} else {\n\t\t\tp%d = value\n\t\t\tif cleanup != nil {\n\t\t\t\tcleanupNames = append(cleanupNames, %q)\n\t\t\t\tcleanups = append(cleanups, cleanup)\n\t\t\t}\n\t\t}\n\t}\n\n",
-				call, i, item.descriptor.Provider+": %w", i, item.descriptor.Provider)
+			fmt.Fprintf(&body, "\t} else {\n\t\tvalue, cleanup, err := %s\n\t\tif err != nil {\n\t\t\tbad%d = true\n\t\t\terrs = append(errs, %s.Errorf(%q, err))\n\t\t} else {\n\t\t\tp%d = value\n\t\t\tif cleanup != nil {\n\t\t\t\tcleanupNames = append(cleanupNames, %q)\n\t\t\t\tcleanups = append(cleanups, cleanup)\n\t\t\t}\n\t\t}\n\t}\n\n",
+				call, i, fmtPkg, item.descriptor.Provider+": %w", i, item.descriptor.Provider)
 		}
 	}
 
@@ -173,7 +201,8 @@ func renderSource(req Request, pkg *types.Package, ordered []binding, fingerprin
 	}
 	fmt.Fprintf(&body, "\t%s = %s\n\n", strings.Join(targets, ", "), strings.Join(uses, ", "))
 
-	fmt.Fprintf(&body, "\tif len(errs) > 0 {\n\t\terrs = append(errs, a.runCleanups(cleanupNames, cleanups)...)\n\t\treturn errors.Join(errs...)\n\t}\n\tif err := a.rt.Unused(); err != nil {\n\t\terrs = append(errs, err)\n\t\terrs = append(errs, a.runCleanups(cleanupNames, cleanups)...)\n\t\treturn errors.Join(errs...)\n\t}\n\ta.mu.Lock()\n\ta.started = true\n\ta.running = true\n\ta.cleanupNames = cleanupNames\n\ta.cleanups = cleanups\n")
+	fmt.Fprintf(&body, "\tif len(errs) > 0 {\n\t\terrs = append(errs, a.runCleanups(cleanupNames, cleanups)...)\n\t\treturn %s.Join(errs...)\n\t}\n\tif err := a.rt.Unused(); err != nil {\n\t\terrs = append(errs, err)\n\t\terrs = append(errs, a.runCleanups(cleanupNames, cleanups)...)\n\t\treturn %s.Join(errs...)\n\t}\n\ta.mu.Lock()\n\ta.started = true\n\ta.running = true\n\ta.cleanupNames = cleanupNames\n\ta.cleanups = cleanups\n",
+		errorsPkg, errorsPkg)
 	for i, item := range ordered {
 		if item.descriptor.Accessor != "" {
 			fmt.Fprintf(&body, "\ta.v%d = p%d\n", i, i)
@@ -181,8 +210,10 @@ func renderSource(req Request, pkg *types.Package, ordered []binding, fingerprin
 	}
 	fmt.Fprintf(&body, "\ta.mu.Unlock()\n\treturn nil\n}\n\n")
 
-	fmt.Fprintf(&body, "// Stop runs every cleanup in reverse creation order and joins their errors.\nfunc (a *%s) Stop(ctx context.Context) error {\n\t_ = ctx\n\ta.mu.Lock()\n\tif !a.started || a.stopClaimed {\n\t\ta.mu.Unlock()\n\t\treturn nil\n\t}\n\ta.stopClaimed = true\n\ta.running = false\n\tnames := a.cleanupNames\n\tcleanups := a.cleanups\n\ta.cleanupNames = nil\n\ta.cleanups = nil\n\ta.mu.Unlock()\n\treturn errors.Join(a.runCleanups(names, cleanups)...)\n}\n\n", req.TypeName)
-	fmt.Fprintf(&body, "func (a *%s) runCleanups(names []string, cleanups []func() error) []error {\n\tvar errs []error\n\tfor i := len(cleanups) - 1; i >= 0; i-- {\n\t\tif cleanups[i] == nil {\n\t\t\tcontinue\n\t\t}\n\t\tif err := cleanups[i](); err != nil {\n\t\t\terrs = append(errs, fmt.Errorf(\"%%s: cleanup: %%w\", names[i], err))\n\t\t}\n\t}\n\treturn errs\n}\n", req.TypeName)
+	fmt.Fprintf(&body, "// Stop runs every cleanup in reverse creation order and joins their errors.\n// A second call returns at once and does not wait for cleanups that are still running.\nfunc (a *%s) Stop(ctx %s.Context) error {\n\t_ = ctx\n\ta.mu.Lock()\n\tif !a.started || a.stopClaimed {\n\t\ta.mu.Unlock()\n\t\treturn nil\n\t}\n\ta.stopClaimed = true\n\ta.running = false\n\tnames := a.cleanupNames\n\tcleanups := a.cleanups\n\ta.cleanupNames = nil\n\ta.cleanups = nil\n\ta.mu.Unlock()\n\treturn %s.Join(a.runCleanups(names, cleanups)...)\n}\n\n",
+		req.TypeName, contextPkg, errorsPkg)
+	fmt.Fprintf(&body, "func (a *%s) runCleanups(names []string, cleanups []func() error) []error {\n\tvar errs []error\n\tfor i := len(cleanups) - 1; i >= 0; i-- {\n\t\tif cleanups[i] == nil {\n\t\t\tcontinue\n\t\t}\n\t\tif err := cleanups[i](); err != nil {\n\t\t\terrs = append(errs, %s.Errorf(\"%%s: cleanup: %%w\", names[i], err))\n\t\t}\n\t}\n\treturn errs\n}\n",
+		req.TypeName, fmtPkg)
 
 	var out bytes.Buffer
 	out.WriteString("// Code generated by container/gen. DO NOT EDIT.\n")

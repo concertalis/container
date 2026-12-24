@@ -276,6 +276,7 @@ func validateAccessors(graph []container.Descriptor, pkg *types.Package, typeNam
 			}
 		}
 	}
+	accessors := make(map[string][]string)
 	for _, descriptor := range graph {
 		if descriptor.Accessor == "" {
 			continue
@@ -284,6 +285,20 @@ func validateAccessors(graph []container.Descriptor, pkg *types.Package, typeNam
 			return fmt.Errorf("container/gen: accessor %q on %s collides with a method on %s",
 				descriptor.Accessor, descriptor.Provider, typeName)
 		}
+		accessors[descriptor.Accessor] = append(accessors[descriptor.Accessor], descriptor.Provider)
+	}
+	names := make([]string, 0, len(accessors))
+	for name, providers := range accessors {
+		if len(providers) > 1 {
+			names = append(names, name)
+		}
+	}
+	if len(names) > 0 {
+		sort.Strings(names)
+		name := names[0]
+		providers := accessors[name]
+		sort.Strings(providers)
+		return fmt.Errorf("container/gen: accessor %q is declared by %s", name, strings.Join(providers, ", "))
 	}
 	return nil
 }

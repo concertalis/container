@@ -18,6 +18,59 @@ func vetFixture(t *testing.T, dir string) {
 	}
 }
 
+func TestGenerateSupportsApplicationPackageCalledSync(t *testing.T) {
+	t.Parallel()
+
+	const fixtureSyncApp = `package app
+
+import "example.com/fixture/sync"
+
+// Job is a type declared in the application's own sync package.
+type Job struct {
+	Name string
+}
+
+// Service uses the job.
+type Service struct {
+	Job *sync.Job
+}
+
+// NewJob builds the job.
+func NewJob() *sync.Job { return &sync.Job{Name: "job"} }
+
+// NewService builds the service.
+func NewService(job *sync.Job) *Service { return &Service{Job: job} }
+`
+	dir := fixture(t, fixtureSyncApp)
+	write(t, dir, "sync/sync.go", "package sync\n\n// Job is the application package's type.\ntype Job struct{ Name string }\n")
+	req := Request{
+		Dir:      dir,
+		Package:  "example.com/fixture/app",
+		TypeName: "App",
+		Graph: []container.Descriptor{
+			{
+				Provider: "NewJob",
+				Provides: container.Key{Type: "*sync.Job"},
+				Lifetime: container.Singleton,
+				Accessor: "Job",
+			},
+			{
+				Provider: "NewService",
+				Provides: container.Key{Type: "*app.Service"},
+				Requires: []container.Key{{Type: "*sync.Job"}},
+				Lifetime: container.Singleton,
+				Accessor: "Service",
+			},
+		},
+	}
+	result, err := Generate(req)
+	if err != nil {
+		t.Fatalf("Generate with an application package called sync: %v", err)
+	}
+	write(t, dir, "app/container_gen.go", string(result.Source))
+	vetFixture(t, dir)
+}
+
 func TestGeneratedCodeCompilesAndVetsForAllCombinations(t *testing.T) {
 	t.Parallel()
 
