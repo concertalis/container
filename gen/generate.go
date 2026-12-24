@@ -99,6 +99,9 @@ func Generate(req Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	if err := validateAccessors(req.Graph, pkg, req.TypeName); err != nil {
+		return Result{}, err
+	}
 	bindings, err := resolve(req.Graph, pkg)
 	if err != nil {
 		return Result{}, err
@@ -253,6 +256,35 @@ func (*%s) Start(context.Context) error { return nil }
 func (*%s) Stop(context.Context) error  { return nil }
 func (*%s) Runtime() *container.Runtime { return nil }
 `, pkgName, typeName, typeName, typeName, typeName, typeName, typeName, typeName))
+}
+
+// validateAccessors refuses accessor names that would collide with the
+// generated container's own methods or with methods the application declares
+// on the generated type in another file.
+func validateAccessors(graph []container.Descriptor, pkg *types.Package, typeName string) error {
+	declared := map[string]bool{
+		"Start":   true,
+		"Stop":    true,
+		"Runtime": true,
+	}
+	if obj := pkg.Scope().Lookup(typeName); obj != nil {
+		if named, ok := types.Unalias(obj.Type()).(*types.Named); ok {
+			methods := types.NewMethodSet(types.NewPointer(named))
+			for i := 0; i < methods.Len(); i++ {
+				declared[methods.At(i).Obj().Name()] = true
+			}
+		}
+	}
+	for _, descriptor := range graph {
+		if descriptor.Accessor == "" {
+			continue
+		}
+		if declared[descriptor.Accessor] {
+			return fmt.Errorf("container/gen: accessor %q on %s collides with a method on %s",
+				descriptor.Accessor, descriptor.Provider, typeName)
+		}
+	}
+	return nil
 }
 
 // resolve matches every descriptor with the constructor it names.
@@ -426,7 +458,7 @@ func fingerprint(bindings []binding) string {
 		for _, param := range item.params {
 			params = append(params, canonical(param))
 		}
-		fmt.Fprintf(&b, "%s|%s|%s|%s|%s|%s\n",
+		fmt.Fprintf(&b, "%s|%s|%s|%s|%s|%s",
 			item.descriptor.Provider,
 			item.descriptor.Provides.String(),
 			item.descriptor.Lifetime.String(),
@@ -434,6 +466,10 @@ func fingerprint(bindings []binding) string {
 			canonical(item.value),
 			item.shape,
 		)
+		if item.descriptor.Accessor != "" {
+			b.WriteString("|" + item.descriptor.Accessor)
+		}
+		b.WriteString("\n")
 	}
 	sum := sha256.Sum256([]byte(b.String()))
 	return hex.EncodeToString(sum[:])

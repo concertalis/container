@@ -62,6 +62,19 @@ err := container.Replace[fmt.Stringer](rt, fakeStringer{})
 fmt.Println(errors.Is(err, container.ErrAlreadyBooted)) // true
 ```
 
+Add an `Accessor` when the composition root must reach a constructed value
+after `Start`:
+
+```go
+{Provider: "NewHTTPServer", Provides: container.Key{Type: "*http.Server"}, Lifetime: container.Singleton, Accessor: "Server"}
+```
+
+The generated container then has `func (a *App) Server() (*http.Server, error)`.
+Before a successful `Start`, after a failed `Start` and after `Stop` it returns
+the zero value and `container.ErrNotStarted`; otherwise it returns the value
+built by the constructor, or the one installed with `Replace`. There is no
+general lookup such as `Get[T]`; only the accessors a descriptor names exist.
+
 `container/gen` takes a module directory, a package and a validated graph and
 returns plain Go wiring carrying a fingerprint; `container/descriptor` exports
 the `service`, `binding` and `constructor` nodes and their edges as

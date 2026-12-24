@@ -15,6 +15,7 @@ const (
 	MissingBinding
 	Cycle
 	ScopeLeak
+	DuplicateAccessor
 )
 
 // String renders the human name.

@@ -12,6 +12,10 @@ import (
 // ErrAlreadyBooted reports a Replace after the container sealed its overrides.
 var ErrAlreadyBooted = errors.New("container: runtime already booted")
 
+// ErrNotStarted reports an accessor read before Start succeeded, after a failed
+// Start or after Stop.
+var ErrNotStarted = errors.New("container: container has not started")
+
 // Runtime is the state one generated container owns: the overrides a test
 // installed before boot and whether boot has begun.
 //

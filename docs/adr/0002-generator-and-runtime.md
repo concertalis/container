@@ -182,3 +182,11 @@ $ xdrun ci
 - An old generated file whose constructor calls no longer match therefore does not block regeneration, and a package that already uses `NewApp` before its first run type-checks. Real compile errors in the rest of the package are still reported.
 - `Request` gains the optional field `Overlay map[string][]byte`, keyed by absolute path like the one in `go/packages`. When package `a` uses the generated type of package `b`, neither could be generated first: a caller that knows both passes stand-in declarations for `b`. The entry for `Output` is always the generator's own.
 - The rest of the public API, the generated source and the fingerprint are unchanged. The overlay affects loading only and writes nothing. The new field makes this a minor version, v0.3.0.
+
+### 2026-12-24: typed accessors (Proposed)
+
+- `container.Descriptor` gains the optional field `Accessor string`. An empty value generates no method, so the composition root decides which values are reachable. There is no general lookup such as `Get[T]`.
+- When `Accessor` is an exported Go identifier, `gen.Generate` emits `func (a *T) <Accessor>() (<Value>, error)`. Before a successful `Start`, after a failed `Start` and after `Stop` it returns the zero value and `container.ErrNotStarted`. Otherwise it returns the constructed value, or the value installed with `Replace`.
+- Accessor calls are safe from another goroutine while `Start` and `Stop` run: the generated type guards its running state and accessor values with a mutex.
+- `Descriptor.Validate` refuses an accessor that is not an exported Go identifier. `Validate` reports a name declared by two descriptors as a `DuplicateAccessor` violation. The generator refuses names that collide with its own `Start`, `Stop` or `Runtime` methods, or with a method the application declares on the generated type in another file.
+- The fingerprint includes a non-empty accessor. A graph without accessors hashes exactly as it did before this amendment.

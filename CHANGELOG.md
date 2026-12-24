@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `container.Descriptor.Accessor` names an optional typed accessor method on the generated container. `Start` and `Stop` make the accessor safe from another goroutine, and reading it before a successful `Start`, after a failed `Start` or after `Stop` returns the zero value and `container.ErrNotStarted`. A value installed with `Replace` is what the accessor returns.
+- `container.DuplicateAccessor` reports two descriptors declaring the same accessor name, and `Descriptor.Validate` refuses an accessor that is not an exported Go identifier.
+- `container/gen` emits the accessor methods, includes a non-empty accessor in the fingerprint and refuses accessor names that collide with `Start`, `Stop`, `Runtime` or with a method the application declares on the generated type in another file. A graph without accessors keeps its fingerprint.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

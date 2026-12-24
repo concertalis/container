@@ -97,6 +97,41 @@ func TestCycleNamesBothKeys(t *testing.T) {
 	}
 }
 
+func TestValidateAccessor(t *testing.T) {
+	t.Parallel()
+
+	graph := validGraph()
+	graph[0].Accessor = "Repository"
+	graph[1].Accessor = "Service"
+	if violations := Validate(graph); violations != nil {
+		t.Fatalf("Validate with distinct accessors: %v", violations)
+	}
+
+	for _, name := range []string{"repository", "Service Name", "1Service", "_Service", "Service!"} {
+		descriptor := Descriptor{Provider: "New", Provides: key("a.A"), Lifetime: Singleton, Accessor: name}
+		if err := descriptor.Validate(); err == nil {
+			t.Errorf("accessor %q: got nil, want an error", name)
+		}
+	}
+
+	duplicate := validGraph()
+	duplicate[0].Accessor = "Value"
+	duplicate[1].Accessor = "Value"
+	violations := Validate(duplicate)
+	found := false
+	for _, violation := range violations {
+		if violation.Kind == DuplicateAccessor {
+			found = true
+			if !strings.Contains(violation.Error(), "Value") {
+				t.Errorf("duplicate accessor violation %q does not name Value", violation.Error())
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("duplicate accessor: got %v, want DuplicateAccessor", violations)
+	}
+}
+
 func TestValidateOrderIsStable(t *testing.T) {
 	t.Parallel()
 

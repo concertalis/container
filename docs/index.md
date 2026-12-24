@@ -70,7 +70,8 @@ the ecosystem is imported.
   refuses them with `ErrUnsupportedLifetime`.
 - No decorators, no multi-bindings and no variadic constructors.
 - No optional parameters and no lazy providers.
-- No global runtime or registry, and no reflective construction.
+- No global runtime or registry, no reflective construction, and no general
+  lookup such as `Get[T]`: only accessors a descriptor names are generated.
 
 ## Development
 

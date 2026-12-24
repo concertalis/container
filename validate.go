@@ -38,6 +38,23 @@ func Validate(descriptors []Descriptor) Violations {
 		}
 	}
 
+	accessors := make(map[string][]string)
+	for _, descriptor := range descriptors {
+		if descriptor.Accessor != "" && validAccessor(descriptor.Accessor) {
+			accessors[descriptor.Accessor] = append(accessors[descriptor.Accessor], descriptor.Provider)
+		}
+	}
+	for accessor, providers := range accessors {
+		if len(providers) > 1 {
+			sort.Strings(providers)
+			violations = append(violations, Violation{
+				Kind:   DuplicateAccessor,
+				Key:    Key{Type: accessor},
+				Detail: "declared by " + strings.Join(providers, ", "),
+			})
+		}
+	}
+
 	for key, count := range provided {
 		if count > 1 {
 			violations = append(violations, Violation{
