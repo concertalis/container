@@ -4,7 +4,7 @@
 - **Date:** 2026-12-03
 - **Deciders:** Phillarmonic Software
 - **Scope:** the v0.2.0 addition to `github.com/concertalis/container`
-- **Sources:** ecosystem specification §3 (Container), ADR 0001, ADR 0003 (repository policy), `documentation/governance/reference-architecture.md`
+- **Sources:** ADR 0001, ADR 0003 (repository policy)
 
 ## Context
 

@@ -4,8 +4,10 @@ Dependency injection descriptors, graph compiler and generated plain-Go runtime.
 
 ## Where things are
 
-- Specification: `../documentation/spec/concertalis-ecosystem-spec.md` (§3 Container). It is the design authority until ADRs in this repo supersede it.
-- Plan: Omniclank project `concertalis-container`, plan `container-v1`. Cross-repo sequencing lives in the umbrella plan `initiative-v1` in project `concertalis-documentation`.
+- Design: ADRs in `docs/adr/` are the design authority. ADR 0003 records the
+  repository policy.
+- Plan: Omniclank project `concertalis-container`, plan `container-v1`.
+  Cross-repo sequencing lives in the umbrella plan `initiative-v1`.
 - Foundation: applied by the scaffold task. `.drun/spec.drun` is the task list, `docs/` is the Zensical site and `docs/adr/` holds the ADRs. `SCAFFOLDING.md` records how the skeleton was made.
 - This is a library: there is no `cmd/` entrypoint and no build or package task, by design.
 
@@ -17,7 +19,8 @@ Dependency injection descriptors, graph compiler and generated plain-Go runtime.
 - Runtime reflection only where justified and documented; prefer static analysis and generated code.
 - Never present runtime behavior as statically proven.
 - Go 1.27 minimum. Verify every API against the installed toolchain before relying on it.
-- Local only: do not create a GitHub repository, add a remote or push. Publication is a task in the umbrella plan.
+- Nothing is pushed, tagged, published, opened as a pull request, released or
+  changed on GitHub without the maintainer's approval.
 - Public contracts consumed by other repos change only through an ADR in `docs/adr/`.
 
 <!-- scaffold-go-project:agents:start -->

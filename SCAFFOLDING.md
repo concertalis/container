@@ -13,7 +13,7 @@ CHANGELOG, .gitignore and go.mod, and refuses to run if `docs/`, `.drun/spec.dru
 adding any of those.
 
 ```bash
-python3 ~/.claude/skills/scaffold-go-project/scripts/scaffold.py . \
+python3 <path-to-scaffold-go-project>/scripts/scaffold.py . \
   --name container --module github.com/concertalis/container
 ```
 
