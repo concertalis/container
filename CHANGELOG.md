@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
 ### Added
 
 - `container.Descriptor.Accessor` names an optional typed accessor method on the generated container. `Start` and `Stop` make the accessor safe from another goroutine, and reading it before a successful `Start`, after a failed `Start` or after `Stop` returns the zero value and `container.ErrNotStarted`. A value installed with `Replace` is what the accessor returns.

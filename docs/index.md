@@ -6,12 +6,12 @@ missing bindings, cycles and scope leaks before anything is constructed. It is f
 applications that want constructors to ask for their dependencies and a graph
 they can validate in a unit test, instead of a package-level service locator.
 
-> **Status: v0.3.0.** The public package implements the
+> **Status: v0.4.0.** The public package implements the
 > [public contract ADR](adr/0001-public-contract.md): keys, lifetimes,
 > descriptors and the validation pass, plus the value-scoped `Runtime` with typed test overrides, the `container/gen` service-graph generator, the
 > `container/descriptor` intelligence descriptor export and the
-> `container/conformance` checks. v0.3.0 lets the generator replace an old or
-> broken `container_gen.go`. `Scoped` descriptors validate, but the
+> `container/conformance` checks. v0.4.0 adds typed accessors for the values an
+> application needs and cleanups that can report errors. `Scoped` descriptors validate, but the
 > generator refuses them because the runtime has no request or message scope, and
 > decorators are not included.
 
