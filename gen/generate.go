@@ -147,10 +147,25 @@ func validTypeName(name string) bool {
 }
 
 func load(req Request) (*types.Package, error) {
+	pkgDir, pkgName, err := locate(req)
+	if err != nil {
+		return nil, err
+	}
+	outputPath := filepath.Join(pkgDir, req.Output)
+	if abs, absErr := filepath.Abs(outputPath); absErr == nil {
+		outputPath = abs
+	}
 	cfg := &packages.Config{
 		Dir: req.Dir,
 		Mode: packages.NeedName | packages.NeedTypes | packages.NeedImports |
 			packages.NeedDeps,
+		// Ignore whatever the existing generated file contains: an old file
+		// can stop compiling after a constructor changes, and the package may
+		// already use NewApp before the first run. Replacing it with the same
+		// declarations makes generation independent of that file's contents.
+		Overlay: map[string][]byte{
+			filepath.Clean(outputPath): outputStub(pkgName, req.TypeName),
+		},
 	}
 	pkgs, err := packages.Load(cfg, req.Package)
 	if err != nil {
@@ -171,6 +186,66 @@ func load(req Request) (*types.Package, error) {
 		return nil, fmt.Errorf("container/gen: %s has no type information", req.Package)
 	}
 	return pkg.Types, nil
+}
+
+// locate finds the package folder and name without type-checking it, because
+// the existing generated file may not compile.
+func locate(req Request) (string, string, error) {
+	cfg := &packages.Config{
+		Dir:  req.Dir,
+		Mode: packages.NeedName | packages.NeedFiles | packages.NeedCompiledGoFiles,
+	}
+	pkgs, err := packages.Load(cfg, req.Package)
+	if err != nil {
+		return "", "", fmt.Errorf("container/gen: load %s: %w", req.Package, err)
+	}
+	if len(pkgs) != 1 {
+		return "", "", fmt.Errorf("container/gen: %s matched %d packages, want one", req.Package, len(pkgs))
+	}
+	pkg := pkgs[0]
+	if pkg.Name == "" {
+		return "", "", fmt.Errorf("container/gen: %s has no package name", req.Package)
+	}
+	files := pkg.GoFiles
+	if len(files) == 0 {
+		files = pkg.CompiledGoFiles
+	}
+	// Prefer a file that is not the output being replaced, so a package whose
+	// only readable file is the generated one still gets a folder.
+	var dir string
+	for _, file := range files {
+		candidate := filepath.Dir(file)
+		if filepath.Base(file) != req.Output {
+			dir = candidate
+			break
+		}
+		if dir == "" {
+			dir = candidate
+		}
+	}
+	if dir == "" {
+		return "", "", fmt.Errorf("container/gen: %s has no Go files", req.Package)
+	}
+	return dir, pkg.Name, nil
+}
+
+func outputStub(pkgName, typeName string) []byte {
+	return []byte(fmt.Sprintf(`package %s
+
+import (
+	"context"
+
+	"github.com/concertalis/container"
+)
+
+type %s struct{}
+
+func New%s() *%s { return &%s{} }
+
+func (*%s) Start(context.Context) error { return nil }
+func (*%s) Stop(context.Context) error  { return nil }
+func (*%s) Runtime() *container.Runtime { return nil }
+`, pkgName, typeName, typeName, typeName, typeName, typeName, typeName, typeName))
 }
 
 // resolve matches every descriptor with the constructor it names.

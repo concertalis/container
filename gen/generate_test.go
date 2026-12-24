@@ -119,6 +119,125 @@ func request(dir string) Request {
 	}
 }
 
+const fixtureUsesNewApp = `package app
+
+import "example.com/fixture/dep"
+
+// Service uses the repository.
+type Service struct {
+	Repo *dep.Repo
+}
+
+// NewRepo builds the repository.
+func NewRepo() *dep.Repo { return &dep.Repo{} }
+
+// NewService builds the service.
+func NewService(repo *dep.Repo) *Service { return &Service{Repo: repo} }
+
+// Build constructs the generated container.
+func Build() *App { return NewApp() }
+`
+
+func buildFixture(t *testing.T, dir string) {
+	t.Helper()
+	cmd := exec.Command("go", "build", "./...")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fixture does not compile: %v\n%s", err, output)
+	}
+}
+
+func TestGenerateReplacesChangedConstructor(t *testing.T) {
+	t.Parallel()
+
+	dir := fixture(t, fixtureApp)
+	first, err := Generate(request(dir))
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	write(t, dir, "app/container_gen.go", string(first.Source))
+
+	write(t, dir, "app/app.go", fixtureCleanupApp)
+	second, err := Generate(request(dir))
+	if err != nil {
+		t.Fatalf("Generate after constructor change with old output: %v", err)
+	}
+	if second.Fingerprint == first.Fingerprint {
+		t.Fatalf("fingerprint did not change after constructor change: %s", second.Fingerprint)
+	}
+	write(t, dir, "app/container_gen.go", string(second.Source))
+	buildFixture(t, dir)
+}
+
+func TestGenerateWhenPackageUsesGeneratedType(t *testing.T) {
+	t.Parallel()
+
+	dir := fixture(t, fixtureUsesNewApp)
+	result, err := Generate(request(dir))
+	if err != nil {
+		t.Fatalf("Generate with NewApp used before the output exists: %v", err)
+	}
+	write(t, dir, "app/container_gen.go", string(result.Source))
+	buildFixture(t, dir)
+}
+
+func TestGenerateIgnoresBrokenOutputFile(t *testing.T) {
+	t.Parallel()
+
+	dir := fixture(t, fixtureApp)
+	first, err := Generate(request(dir))
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	write(t, dir, "app/container_gen.go", "package app\n\nfunc broken( {\n")
+	second, err := Generate(request(dir))
+	if err != nil {
+		t.Fatalf("Generate with broken output file: %v", err)
+	}
+	if second.Fingerprint != first.Fingerprint || !bytes.Equal(second.Source, first.Source) {
+		t.Fatal("Generate with broken output file changed the generated source or fingerprint")
+	}
+}
+
+func TestGenerateWithCustomOutputName(t *testing.T) {
+	t.Parallel()
+
+	dir := fixture(t, fixtureApp)
+	req := request(dir)
+	req.Output = "wiring_gen.go"
+	req.TypeName = "Graph"
+	write(t, dir, "app/wiring_gen.go", "package app\n\nfunc broken( {\n")
+	result, err := Generate(req)
+	if err != nil {
+		t.Fatalf("Generate with custom output: %v", err)
+	}
+	if !bytes.Contains(result.Source, []byte("type Graph struct")) {
+		t.Fatalf("generated source does not declare Graph:\n%s", result.Source)
+	}
+	write(t, dir, "app/wiring_gen.go", string(result.Source))
+	buildFixture(t, dir)
+}
+
+func TestGenerateStillReportsApplicationCompileErrors(t *testing.T) {
+	t.Parallel()
+
+	dir := fixture(t, fixtureApp)
+	first, err := Generate(request(dir))
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	write(t, dir, "app/container_gen.go", string(first.Source))
+	write(t, dir, "app/app.go", fixtureApp+"\nvar broken = doesNotExist\n")
+	_, err = Generate(request(dir))
+	if err == nil {
+		t.Fatal("Generate with a real compile error succeeded")
+	}
+	if !strings.Contains(err.Error(), "does not type-check") || !strings.Contains(err.Error(), "doesNotExist") {
+		t.Fatalf("Generate error = %v, want the application compile error", err)
+	}
+}
+
 func TestGenerateCompilesAndIsStable(t *testing.T) {
 	t.Parallel()
 
