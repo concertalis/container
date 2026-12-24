@@ -183,7 +183,7 @@ $ xdrun ci
 - `Request` gains the optional field `Overlay map[string][]byte`, keyed by absolute path like the one in `go/packages`. When package `a` uses the generated type of package `b`, neither could be generated first: a caller that knows both passes stand-in declarations for `b`. The entry for `Output` is always the generator's own.
 - The rest of the public API, the generated source and the fingerprint are unchanged. The overlay affects loading only and writes nothing. The new field makes this a minor version, v0.3.0.
 
-### 2026-12-24: typed accessors (Proposed)
+### 2026-12-24: typed accessors (Accepted)
 
 - `container.Descriptor` gains the optional field `Accessor string`. An empty value generates no method, so the composition root decides which values are reachable. There is no general lookup such as `Get[T]`.
 - When `Accessor` is an exported Go identifier, `gen.Generate` emits `func (a *T) <Accessor>() (<Value>, error)`. Before a successful `Start`, after a failed `Start` and after `Stop` it returns the zero value and `container.ErrNotStarted`. Otherwise it returns the constructed value, or the value installed with `Replace`.
@@ -191,7 +191,7 @@ $ xdrun ci
 - `Descriptor.Validate` refuses an accessor that is not an exported Go identifier. A duplicate accessor name is refused by `gen.Generate` for the single graph being generated, not by `container.Validate`, because callers validate the descriptors of all bundles together and each bundle may have its own generated container with the same accessor name. The generator refuses names that collide with its own `Start`, `Stop` or `Runtime` methods, or with a method the application declares on the generated type in another file.
 - The fingerprint includes a non-empty accessor. A graph without accessors hashes exactly as it did before this amendment.
 
-### 2026-12-24: cleanup errors and generator version (Proposed)
+### 2026-12-24: cleanup errors and generator version (Accepted)
 
 - The generator accepts `(T, func() error, error)` beside the existing `(T, func(), error)` form. A `func()` cleanup is adapted to `func() error` returning nil.
 - `Stop` runs every cleanup in reverse creation order even after one fails, and returns all errors joined, each wrapped with the name of its provider. A second `Stop` returns at once and does not wait for cleanups that are still running. Two parallel calls to `Stop` let one run the cleanups and the other return at once with nil, so no cleanup runs twice.
