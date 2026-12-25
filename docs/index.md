@@ -32,7 +32,9 @@ A component declares what it can build and what that needs:
   step to fail on a stale generated file, including one written by an older
   generator; the compiler alone does not detect one. Duplicate accessor names
   and accessor collisions are refused per generated graph, and the generator
-  aliases its own imports when an application package shares their name.
+  aliases its own imports when an application package shares their name. A
+  package may call its accessors while it is being generated; the loading stub
+  declares each with its real result type.
 - **Cleanup errors.** Constructors may return `func()` or `func() error`
   cleanups. `Stop` runs them in reverse creation order, joins their errors with
   the provider names, and runs each cleanup once. A second or parallel call

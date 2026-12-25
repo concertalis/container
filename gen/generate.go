@@ -96,14 +96,7 @@ func Generate(req Request) (Result, error) {
 		}
 	}
 
-	pkg, err := load(req)
-	if err != nil {
-		return Result{}, err
-	}
-	if accessorErr := validateAccessors(req.Graph, pkg, req.TypeName); accessorErr != nil {
-		return Result{}, accessorErr
-	}
-	bindings, err := resolve(req.Graph, pkg)
+	pkg, bindings, err := loadGraph(req)
 	if err != nil {
 		return Result{}, err
 	}
@@ -156,22 +149,81 @@ func validTypeName(name string) bool {
 	return true
 }
 
-func load(req Request) (*types.Package, error) {
+func loadGraph(req Request) (*types.Package, []binding, error) {
 	pkgDir, pkgName, err := locate(req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	outputPath := filepath.Join(pkgDir, req.Output)
 	if abs, absErr := filepath.Abs(outputPath); absErr == nil {
 		outputPath = abs
 	}
+	pkg, loadErr := loadTypes(req, outputPath, outputStub(pkgName, req.TypeName))
+	if pkg == nil {
+		if loadErr != nil {
+			return nil, nil, loadErr
+		}
+		return nil, nil, fmt.Errorf("container/gen: %s has no type information", req.Package)
+	}
+	if loadErr == nil {
+		if err = validateAccessors(req.Graph, pkg, req.TypeName); err != nil {
+			return nil, nil, err
+		}
+		var bindings []binding
+		bindings, err = resolve(req.Graph, pkg)
+		if err != nil {
+			return nil, nil, err
+		}
+		return pkg, bindings, nil
+	}
+	// Without accessor methods in the stub, a package that calls one fails to
+	// type-check. Resolve the constructor result types, add the accessors to
+	// the stub and load once more so real errors keep their own positions.
+	if !hasAccessors(req.Graph) {
+		return nil, nil, loadErr
+	}
+	if err = validateAccessors(req.Graph, pkg, req.TypeName); err != nil {
+		return nil, nil, err
+	}
+	provisional, err := resolve(req.Graph, pkg)
+	if err != nil {
+		return nil, nil, loadErr
+	}
+	stub, err := renderStub(pkg, req.TypeName, provisional)
+	if err != nil {
+		return nil, nil, err
+	}
+	pkg, loadErr = loadTypes(req, outputPath, stub)
+	if loadErr != nil {
+		return nil, nil, loadErr
+	}
+	if pkg == nil {
+		return nil, nil, fmt.Errorf("container/gen: %s has no type information", req.Package)
+	}
+	bindings, err := resolve(req.Graph, pkg)
+	if err != nil {
+		return nil, nil, err
+	}
+	return pkg, bindings, nil
+}
+
+func hasAccessors(graph []container.Descriptor) bool {
+	for _, descriptor := range graph {
+		if descriptor.Accessor != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func loadTypes(req Request, outputPath string, stub []byte) (*types.Package, error) {
 	// Ignore whatever the existing generated file contains: an old file can
 	// stop compiling after a constructor changes, and the package may already
 	// use NewApp before the first run. Replacing it with the same declarations
 	// makes generation independent of that file's contents.
 	overlay := make(map[string][]byte, len(req.Overlay)+1)
 	maps.Copy(overlay, req.Overlay)
-	overlay[filepath.Clean(outputPath)] = outputStub(pkgName, req.TypeName)
+	overlay[filepath.Clean(outputPath)] = stub
 	cfg := &packages.Config{
 		Dir: req.Dir,
 		Mode: packages.NeedName | packages.NeedTypes | packages.NeedImports |
@@ -191,7 +243,7 @@ func load(req Request) (*types.Package, error) {
 		for _, loadErr := range pkg.Errors {
 			messages = append(messages, loadErr.Error())
 		}
-		return nil, fmt.Errorf("container/gen: %s does not type-check:\n%s", req.Package, strings.Join(messages, "\n"))
+		return pkg.Types, fmt.Errorf("container/gen: %s does not type-check:\n%s", req.Package, strings.Join(messages, "\n"))
 	}
 	if pkg.Types == nil {
 		return nil, fmt.Errorf("container/gen: %s has no type information", req.Package)
@@ -244,18 +296,18 @@ func outputStub(pkgName, typeName string) []byte {
 	return []byte(fmt.Sprintf(`package %s
 
 import (
-	"context"
+	containerstubcontext "context"
 
-	"github.com/concertalis/container"
+	containerstub "github.com/concertalis/container"
 )
 
 type %s struct{}
 
 func New%s() *%s { return &%s{} }
 
-func (*%s) Start(context.Context) error { return nil }
-func (*%s) Stop(context.Context) error  { return nil }
-func (*%s) Runtime() *container.Runtime { return nil }
+func (*%s) Start(containerstubcontext.Context) error { return nil }
+func (*%s) Stop(containerstubcontext.Context) error  { return nil }
+func (*%s) Runtime() *containerstub.Runtime { return nil }
 `, pkgName, typeName, typeName, typeName, typeName, typeName, typeName, typeName))
 }
 

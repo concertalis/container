@@ -6,6 +6,10 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `container/gen` loads a package that calls an accessor declared by its graph: the loading stub now declares each accessor with the constructor's real result type, so `Generate` and `Check` no longer fail with an undefined method. Generated output, the fingerprint and the public API are unchanged.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added

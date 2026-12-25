@@ -12,32 +12,99 @@ import (
 
 // imports collects the packages the generated file references and remembers the
 // alias each one needs. The generator's own imports may be renamed when an
-// application package uses the same name; two application packages sharing a
+// application package uses the same name, and every imported package is
+// renamed when its name would clash with a package-level identifier or a
+// predeclared name in the generated file; two application packages sharing a
 // name remain an error.
+type ownedImport struct {
+	path  string
+	alias string
+}
+
 type imports struct {
 	local     string
 	byName    map[string]string
 	byPath    map[string]string
 	owned     map[string]bool
+	reserved  map[string]bool
+	appNames  map[string]string
 	collision string
 }
 
-func newImports(local string) *imports {
-	im := &imports{
-		local:  local,
-		byName: make(map[string]string),
-		byPath: make(map[string]string),
-		owned:  make(map[string]bool),
+func defaultOwnedImports() []ownedImport {
+	return []ownedImport{
+		{path: "context", alias: "context"},
+		{path: "errors", alias: "errors"},
+		{path: "fmt", alias: "fmt"},
+		{path: "sync", alias: "sync"},
+		{path: "github.com/concertalis/container", alias: "container"},
 	}
-	im.addOwned("context", "context")
-	im.addOwned("errors", "errors")
-	im.addOwned("fmt", "fmt")
-	im.addOwned("sync", "sync")
-	im.addOwned("github.com/concertalis/container", "container")
+}
+
+func newImports(local string, pkg *types.Package, owned []ownedImport) *imports {
+	im := &imports{
+		local:    local,
+		byName:   make(map[string]string),
+		byPath:   make(map[string]string),
+		owned:    make(map[string]bool),
+		reserved: make(map[string]bool),
+		appNames: make(map[string]string),
+	}
+	for _, name := range types.Universe.Names() {
+		im.reserved[name] = true
+	}
+	for _, name := range []string{
+		"a", "ctx", "zero", "errs", "err", "value", "override",
+		"cleanup", "cleanups", "cleanupNames", "names",
+	} {
+		im.reserved[name] = true
+	}
+	if pkg != nil {
+		for _, name := range pkg.Scope().Names() {
+			im.reserved[name] = true
+		}
+	}
+	for _, item := range owned {
+		im.addOwned(item.path, item.alias)
+	}
 	return im
 }
 
+func generatedLocal(name string) bool {
+	for _, prefix := range []string{"p", "bad", "v"} {
+		rest, ok := strings.CutPrefix(name, prefix)
+		if !ok || rest == "" {
+			continue
+		}
+		digits := true
+		for _, r := range rest {
+			if r < '0' || r > '9' {
+				digits = false
+				break
+			}
+		}
+		if digits {
+			return true
+		}
+	}
+	return false
+}
+
+func (im *imports) freshAlias(name string) string {
+	base := name + "gen"
+	candidate := base
+	for i := 2; ; i++ {
+		if _, used := im.byName[candidate]; !used && !im.reserved[candidate] {
+			return candidate
+		}
+		candidate = fmt.Sprintf("%s%d", base, i)
+	}
+}
+
 func (im *imports) addOwned(path, alias string) {
+	if _, used := im.byName[alias]; used || im.reserved[alias] {
+		alias = im.freshAlias(alias)
+	}
 	im.byPath[path] = alias
 	im.byName[alias] = path
 	im.owned[path] = true
@@ -46,22 +113,20 @@ func (im *imports) addOwned(path, alias string) {
 // renameOwned gives a generator import a new alias after an application package
 // claimed its current one.
 func (im *imports) renameOwned(path, taken string) {
-	delete(im.byName, taken)
-	base := taken + "gen"
-	candidate := base
-	for i := 2; ; i++ {
-		if _, used := im.byName[candidate]; !used {
-			break
-		}
-		candidate = fmt.Sprintf("%s%d", base, i)
+	if im.byName[taken] == path {
+		delete(im.byName, taken)
 	}
-	im.byName[candidate] = path
-	im.byPath[path] = candidate
+	alias := im.freshAlias(taken)
+	im.byName[alias] = path
+	im.byPath[path] = alias
 }
 
 func (im *imports) qualifier(pkg *types.Package) string {
 	if pkg == nil || pkg.Path() == im.local {
 		return ""
+	}
+	if alias, ok := im.byPath[pkg.Path()]; ok {
+		return alias
 	}
 	name := pkg.Name()
 	if path, ok := im.byName[name]; ok && path != pkg.Path() {
@@ -72,9 +137,20 @@ func (im *imports) qualifier(pkg *types.Package) string {
 			return name
 		}
 	}
-	im.byName[name] = pkg.Path()
-	im.byPath[pkg.Path()] = name
-	return name
+	if path, ok := im.appNames[name]; ok && path != pkg.Path() {
+		im.collision = name
+		return name
+	}
+	alias := name
+	if im.reserved[name] || generatedLocal(name) {
+		alias = im.freshAlias(name)
+	}
+	im.byName[alias] = pkg.Path()
+	im.byPath[pkg.Path()] = alias
+	if !im.owned[pkg.Path()] {
+		im.appNames[name] = pkg.Path()
+	}
+	return alias
 }
 
 func (im *imports) typeString(t types.Type) (string, error) {
@@ -98,10 +174,84 @@ func splitImports(paths []string) (standard, external []string) {
 	return standard, external
 }
 
+func writeImportBlock(out *bytes.Buffer, im *imports) {
+	paths := make([]string, 0, len(im.byPath))
+	for path := range im.byPath {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	writeImport := func(path string) {
+		alias := im.byPath[path]
+		if alias == filepath.Base(path) {
+			fmt.Fprintf(out, "\t%q\n", path)
+			return
+		}
+		fmt.Fprintf(out, "\t%s %q\n", alias, path)
+	}
+	out.WriteString("import (\n")
+	standard, external := splitImports(paths)
+	for _, path := range standard {
+		writeImport(path)
+	}
+	if len(standard) > 0 && len(external) > 0 {
+		out.WriteString("\n")
+	}
+	for _, path := range external {
+		writeImport(path)
+	}
+	out.WriteString(")\n\n")
+}
+
+// renderStub declares the generated type and the accessors with their real
+// constructor result types, so a package that calls an accessor type-checks
+// while the real output is being built.
+func renderStub(pkg *types.Package, typeName string, bindings []binding) ([]byte, error) {
+	im := newImports(pkg.Path(), pkg, []ownedImport{
+		{path: "context", alias: "context"},
+		{path: "github.com/concertalis/container", alias: "container"},
+	})
+	type accessorMethod struct {
+		name   string
+		result string
+	}
+	methods := make([]accessorMethod, 0, len(bindings))
+	for _, item := range bindings {
+		if item.descriptor.Accessor == "" {
+			continue
+		}
+		result, err := im.typeString(item.value)
+		if err != nil {
+			return nil, err
+		}
+		methods = append(methods, accessorMethod{name: item.descriptor.Accessor, result: result})
+	}
+	contextPkg := im.byPath["context"]
+	containerPkg := im.byPath["github.com/concertalis/container"]
+
+	var out bytes.Buffer
+	fmt.Fprintf(&out, "package %s\n\n", pkg.Name())
+	writeImportBlock(&out, im)
+	fmt.Fprintf(&out, "type %s struct{}\n\n", typeName)
+	fmt.Fprintf(&out, "func New%s() *%s { return &%s{} }\n\n", typeName, typeName, typeName)
+	fmt.Fprintf(&out, "func (*%s) Start(%s.Context) error { return nil }\n", typeName, contextPkg)
+	fmt.Fprintf(&out, "func (*%s) Stop(%s.Context) error { return nil }\n", typeName, contextPkg)
+	fmt.Fprintf(&out, "func (*%s) Runtime() *%s.Runtime { return nil }\n", typeName, containerPkg)
+	for _, method := range methods {
+		fmt.Fprintf(&out, "\nfunc (*%s) %s() (%s, error) {\n\tvar zero %s\n\treturn zero, nil\n}\n",
+			typeName, method.name, method.result, method.result)
+	}
+
+	formatted, err := format.Source(out.Bytes())
+	if err != nil {
+		return nil, fmt.Errorf("container/gen: format generated stub: %w\n%s", err, out.String())
+	}
+	return formatted, nil
+}
+
 // renderSource writes the generated file and hands it to go/format so the output
 // is canonical regardless of how it was assembled.
 func renderSource(req Request, pkg *types.Package, ordered []binding, fingerprint string) ([]byte, error) {
-	im := newImports(pkg.Path())
+	im := newImports(pkg.Path(), pkg, defaultOwnedImports())
 
 	rendered := make([]string, len(ordered))
 	index := make(map[string]int, len(ordered))
@@ -219,31 +369,7 @@ func renderSource(req Request, pkg *types.Package, ordered []binding, fingerprin
 	out.WriteString("// Code generated by container/gen. DO NOT EDIT.\n")
 	fmt.Fprintf(&out, "// container: fingerprint %s\n\n", fingerprint)
 	fmt.Fprintf(&out, "package %s\n\n", pkg.Name())
-	out.WriteString("import (\n")
-	paths := make([]string, 0, len(im.byPath))
-	for path := range im.byPath {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
-	writeImport := func(path string) {
-		alias := im.byPath[path]
-		if alias == filepath.Base(path) {
-			fmt.Fprintf(&out, "\t%q\n", path)
-			return
-		}
-		fmt.Fprintf(&out, "\t%s %q\n", alias, path)
-	}
-	standard, external := splitImports(paths)
-	for _, path := range standard {
-		writeImport(path)
-	}
-	if len(standard) > 0 && len(external) > 0 {
-		out.WriteString("\n")
-	}
-	for _, path := range external {
-		writeImport(path)
-	}
-	out.WriteString(")\n\n")
+	writeImportBlock(&out, im)
 	out.Write(body.Bytes())
 
 	formatted, err := format.Source(out.Bytes())

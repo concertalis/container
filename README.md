@@ -86,7 +86,9 @@ name when they have separate generated containers. The generator aliases its
 own imports when an application package shares their name, so a package called
 `sync` works. `Check` compares a fingerprint that carries the generator
 version, so generated files from an older version are stale and must be
-regenerated.
+regenerated. A package may call its own accessors while it is being generated;
+the loading stub declares each accessor with the constructor's real result
+type.
 
 `container/gen` takes a module directory, a package and a validated graph and
 returns plain Go wiring carrying a fingerprint; `container/descriptor` exports
