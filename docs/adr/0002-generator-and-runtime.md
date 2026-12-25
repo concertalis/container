@@ -200,6 +200,6 @@ $ xdrun ci
 - The fingerprint's generator schema line becomes `container/gen 2`. The old value let a v0.3.0 generated file with the previous `Stop` behaviour pass `Check` as current after an upgrade, even though the generated code now differs. Versioning the fingerprint makes `Check` report `ErrStale` for those files so they are regenerated. This forces a new fingerprint for every graph, including one without accessors, because the generated code changed.
 - Generated code is covered by tests that compile and run `go vet` with no accessor, all accessors, both cleanup forms, overrides, and two packages containing several generated types.
 
-### 2026-12-25: accessor declarations while loading (Proposed)
+### 2026-12-25: accessor declarations while loading (Accepted)
 
 - The loading overlay described in the 2026-12-24 amendment also declares each accessor from the graph as `<Accessor>() (<Value>, error)`, with `<Value>` taken from the constructor's real result type, so a package that calls a generated accessor type-checks during `gen.Generate` and `gen.Check`. Invalid, duplicate and colliding accessors are still refused before the accessor stub is loaded, other type errors keep their real positions, and the generated output and fingerprint are unchanged.
